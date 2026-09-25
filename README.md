@@ -1,5 +1,7 @@
 # ARVAIR
 
+![ARVAIR logo](arvair_logo.svg)
+
 ARVAIR is a fork of [Organic Maps](https://organicmaps.app) that streams a
 live, turn-by-turn navigation view to aftermarket WiFi Direct motorcycle
 dashboards (the kind of display found on some RIEJU models and similar
