@@ -10,6 +10,13 @@ collection beyond what Organic Maps itself already does for offline maps).
 Built out of one rider's own project fixing/extending their RIEJU Aventura
 Rally 307's factory dashboard.
 
+## Support
+
+ARVAIR is free and open-source, and will stay that way — donations are never
+required to use it. If you find it useful and want to support the time spent
+building, testing, and maintaining it:
+[Donate via Liberapay](https://liberapay.com/hygy).
+
 ## Disclaimer
 
 This is a hobby project, not a certified navigation or safety product.
@@ -35,8 +42,8 @@ phone/dashboard combinations — issues and pull requests welcome.
   auto-selected per device).
 - A small on-dashboard HUD (speed, altitude, turn-by-turn arrow/distance)
   shown while the map isn't the active view.
-- A live-adjustable HUD clock background color (no need to guess from
-  photos — tune it directly against the real hardware).
+- An on-dashboard HUD clock, color-matched to the real hardware's own
+  instrument panel.
 - A 2D/3D perspective toggle for the dashboard's map view, independent of
   whether an actual turn-by-turn route is active (useful when following a
   loaded GPX track visually, e.g. off-road, without a calculated route).
