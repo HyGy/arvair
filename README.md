@@ -10,6 +10,13 @@ collection beyond what Organic Maps itself already does for offline maps).
 Built out of one rider's own project fixing/extending their RIEJU Aventura
 Rally 307's factory dashboard.
 
+## Download
+
+Prebuilt APKs are published on the
+[Releases page](https://codeberg.org/hygy/arvair/releases) — no build
+required, just download and install the `arm64-v8a` APK (the right one for
+almost every modern Android phone).
+
 ## Support
 
 ARVAIR is free and open-source, and will stay that way — donations are never
