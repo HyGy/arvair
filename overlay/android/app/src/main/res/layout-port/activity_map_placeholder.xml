@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ARVAIR: separate layout for portrait mode (2026-07-17, live field-test feedback) -
+     the four buttons (-/+/follow/disconnect) in one row got cramped on a narrow
+     (portrait) screen, the "DISCONNECT" label wrapped onto multiple lines, barely
+     readable. Here the disconnect button gets its own, full-width row BELOW the
+     -/+/follow row - in landscape mode (layout/activity_map_placeholder.xml, no "-port"
+     suffix) everything still fits in one row, which stays unchanged. -->
+<LinearLayout
+  xmlns:android="http://schemas.android.com/apk/res/android"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:tools="http://schemas.android.com/tools"
+  android:background="?windowBackgroundForced"
+  android:gravity="center"
+  android:orientation="vertical">
+
+  <androidx.appcompat.widget.AppCompatImageView
+      android:layout_width="96dp"
+      android:layout_height="96dp"
+      android:layout_margin="32dp"
+      android:padding="22dp"
+      android:background="@drawable/bg_badge_accent"
+      app:srcCompat="@drawable/ic_moto_connected" />
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="32dp"
+      android:layout_marginStart="32dp"
+      android:gravity="center"
+      android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/moto_placeholder_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="@string/moto_placeholder_title"
+        android:textAlignment="center"
+        android:textAppearance="@style/TextAppearance.MaterialComponents.Headline4"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/car_used_on_the_car_screen"
+        android:textAlignment="center"
+        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
+
+    <TextView
+        android:id="@+id/moto_connection_warning"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="@string/moto_connection_lost"
+        android:textAlignment="center"
+        android:textColor="#FFC107"
+        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
+        android:visibility="gone"
+        tools:visibility="visible" />
+  </LinearLayout>
+
+  <!-- ARVAIR: the motorcycle's display isn't touch-capable, so it has to be possible
+       to control its map from here, on the phone - zoom and follow/heading-mode
+       switching are the most important, so they ended up here. The follow button
+       always shows what it will switch TO (see
+       MapPlaceholderActivity.updateFollowButtonLabel()). -->
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="32dp"
+      android:layout_marginEnd="32dp"
+      android:layout_marginTop="24dp"
+      android:orientation="horizontal">
+
+    <Button
+        android:id="@+id/btn_moto_zoom_out"
+        style="@style/MwmWidget.Button.Accent"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginEnd="4dp"
+        android:textSize="20sp"
+        android:text="—" />
+
+    <Button
+        android:id="@+id/btn_moto_zoom_in"
+        style="@style/MwmWidget.Button.Accent"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:textSize="20sp"
+        android:text="+" />
+
+    <Button
+        android:id="@+id/btn_moto_follow"
+        style="@style/MwmWidget.Button.Accent"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="2"
+        android:layout_marginStart="4dp"
+        android:text="@string/car_moto_follow_mode" />
+  </LinearLayout>
+
+  <!-- Disconnect - its own, full-width row (fits well here in portrait mode). -->
+  <Button
+      android:id="@+id/btn_moto_disconnect"
+      style="@style/MwmWidget.Button"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="32dp"
+      android:layout_marginEnd="32dp"
+      android:layout_marginTop="8dp"
+      android:gravity="center"
+      android:paddingStart="12dp"
+      android:paddingEnd="12dp"
+      android:drawablePadding="8dp"
+      android:background="?redButtonBackground"
+      android:textColor="#FFFFFF"
+      android:drawableStart="@drawable/ic_link_off" />
+
+  <!-- ARVAIR: see the comment in layout/activity_map_placeholder.xml - 2D/3D toggle. -->
+  <Button
+      android:id="@+id/btn_moto_view_3d"
+      style="@style/MwmWidget.Button"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="32dp"
+      android:layout_marginEnd="32dp"
+      android:layout_marginTop="8dp"
+      android:text="@string/car_moto_view_3d" />
+
+  <Button
+      android:id="@+id/btn_continue"
+      style="@style/MwmWidget.Button.Accent"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginEnd="32dp"
+      android:layout_marginStart="32dp"
+      android:layout_marginTop="12dp"
+      android:text="@string/car_continue_on_the_phone" />
+</LinearLayout>

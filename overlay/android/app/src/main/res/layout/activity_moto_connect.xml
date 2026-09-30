@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:fitsSystemWindows="true"
+    android:forceDarkAllowed="false"
+    android:padding="20dp">
+
+    <!-- Buttons in one panel - in the inactive state (e.g. no saved motorcycle yet) the
+         button is passive (disabled), but always visible, never disappears. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="?cardBackground"
+        android:padding="16dp"
+        android:layout_marginBottom="16dp">
+
+        <Button
+            android:id="@+id/qrScanBtn"
+            style="@style/MwmWidget.Button.Accent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:drawableStart="@drawable/ic_qr_scan"
+            android:drawablePadding="12dp"
+            android:text="@string/moto_connect_qr_scan_btn"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="4dp">
+
+            <TextView
+                android:id="@+id/savedMotorLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textSize="16sp"
+                android:textColor="?android:textColorSecondary"/>
+
+            <!-- Only visible if there's a saved motorcycle - see refreshSavedMotorUi().
+                 A real button, not just an icon baked into the text, so it's clearly
+                 visible and easy to hit. -->
+            <ImageButton
+                android:id="@+id/renameMotorBtn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_edit"
+                android:tint="?android:textColorSecondary"
+                android:contentDescription="@string/moto_connect_nickname_dialog_title"
+                android:visibility="gone"/>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/reconnectBtn"
+            style="@style/MwmWidget.Button.Accent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:drawableStart="@drawable/ic_update"
+            android:drawablePadding="12dp"
+            android:text="@string/moto_connect_reconnect_btn"/>
+
+        <Button
+            android:id="@+id/disconnectBtn"
+            style="@style/MwmWidget.Button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:background="?redButtonBackground"
+            android:textColor="#FFFFFF"
+            android:drawableStart="@drawable/ic_link_off"
+            android:drawablePadding="12dp"
+            android:text="@string/moto_connect_disconnect_btn"/>
+
+        <!-- If enabled, when the screen opens (and there's a saved motorcycle) WiFi
+             Direct discovery starts in the BACKGROUND before we even press the
+             "Reconnect" button - so by the time we actually want to connect, the
+             motorcycle is likely already known, making the actual connection faster.
+             If disabled, this doesn't happen - discovery only starts when the button
+             is pressed (a bit slower, but the phone doesn't scan unnecessarily in the
+             background). -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="14dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/moto_connect_auto_discovery_label"
+                android:textSize="12sp"
+                android:textColor="#CCCCCC"/>
+
+            <Switch
+                android:id="@+id/autoDiscoverySwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+
+        <!-- If enabled, when the app PROCESS starts (not just on this screen - see
+             MwmApplication.onCreate()) it automatically tries to connect to the saved
+             motorcycle, if there is one. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="10dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/moto_connect_auto_connect_startup_label"
+                android:textSize="12sp"
+                android:textColor="#CCCCCC"/>
+
+            <Switch
+                android:id="@+id/autoConnectStartupSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+
+        <!-- If enabled, if the connection is lost during streaming (see
+             MotoStreamService.handleConnectionLost()) it automatically tries to
+             reconnect, no need to press the "Reconnect" button manually. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="10dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/moto_connect_auto_reconnect_loss_label"
+                android:textSize="12sp"
+                android:textColor="#CCCCCC"/>
+
+            <Switch
+                android:id="@+id/autoReconnectLossSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+
+        <!-- Developer/test switch: manually forces the software video encoder, so the
+             software-encoder path can be tested even on a phone that ALREADY works fine
+             with the hardware encoder, without having to wait for a real hardware
+             failure. -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="10dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/moto_connect_force_software_encoder_label"
+                android:textSize="12sp"
+                android:textColor="#CCCCCC"/>
+
+            <Switch
+                android:id="@+id/forceSoftwareEncoderSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+
+        <!-- Developer tool: makes the "Reconnect" button connect to the local
+             motorcycle emulator (127.0.0.1) instead of a real WiFi Direct motorcycle -
+             see MotoDebugBridge.java and the project's motor-emulator/ folder. ONLY
+             visible in debug builds (see MotoConnectActivity, set to GONE in release
+             builds). -->
+        <LinearLayout
+            android:id="@+id/emulatorReconnectRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="10dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/moto_connect_debug_emulator_reconnect_label"
+                android:textSize="12sp"
+                android:textColor="#CCCCCC"/>
+
+            <Switch
+                android:id="@+id/emulatorReconnectSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Debug log header - with a copy-to-clipboard button. -->
+    <LinearLayout
+        android:id="@+id/debugHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="?cardBackground"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/moto_connect_debug_log_header"
+            android:textColor="#AAAAAA"
+            android:textSize="13sp"/>
+
+        <ImageView
+            android:id="@+id/debugCopyBtn"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:padding="6dp"
+            android:src="@drawable/ic_content_copy"
+            android:background="?clickableBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/moto_connect_copy_log_desc"/>
+
+        <ImageView
+            android:id="@+id/debugClearBtn"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:padding="6dp"
+            android:src="@drawable/ic_delete"
+            android:tint="#AAAAAA"
+            android:background="?clickableBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/moto_connect_clear_log_desc"/>
+    </LinearLayout>
+
+    <!-- IMPORTANT (bug found via live field testing, 2026-07-17): statusText's text is
+         fixed white (#FFFFFF), so its background must NOT be the theme-dependent
+         "?cardBackground" - on a light theme/phone this itself turned white/light, making
+         the white text completely invisible, even though the log data kept updating
+         correctly the whole time, it just couldn't be read. A fixed dark background
+         guarantees readability regardless of the theme setting. -->
+    <ScrollView
+        android:id="@+id/connectScrollView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="4dp"
+        android:background="#1C1C1C"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="13sp"
+            android:fontFamily="monospace"
+            android:textColor="#FFFFFF"
+            android:text="@string/moto_connect_initial_status"/>
+
+    </ScrollView>
+
+</LinearLayout>

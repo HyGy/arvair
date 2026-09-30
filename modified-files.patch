@@ -1,0 +1,2110 @@
+diff --git a/android/app/build.gradle b/android/app/build.gradle
+index 00c4b3d..416674c 100644
+--- a/android/app/build.gradle
++++ b/android/app/build.gradle
+@@ -70,6 +70,14 @@ android {
+     buildConfigField 'String', 'REVIEW_URL', '""'
+     resourceConfigurations += [project.ext.supportedLocalizations]
+ 
++    // ARVAIR: a splash screenen kiírt build-időbélyeg (lásd activity_splash.xml) -
++    // NEM ugyanaz, mint a rendes versionCode/versionName (ami a version.sh-ból, git
++    // állapotból jön, csak napi felbontású) - ez a TÉNYLEGES build pillanata, perc
++    // pontossággal, hogy egy távoli tesztelő screenshot-ja alapján is egyértelműen
++    // lásd, melyik build fut.
++    buildConfigField 'String', 'MOTO_BUILD_TIMESTAMP',
++        '"' + new Date().format('yyyyMMdd-HHmm') + '"'
++
+     base.archivesName = rootProject.name.replaceAll('\\s', '') + '-' + defaultConfig.versionCode
+ 
+     ndk.debugSymbolLevel = 'full'
+@@ -284,6 +292,9 @@ dependencies {
+   implementation libs.google.material
+   implementation libs.devnullorthrow.mpandroidchart
+ 
++  // ARVAIR: motor-kijelző QR-kód beolvasás a WiFi Direct párosításhoz
++  implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
++
+   // Test Dependencies
+   testImplementation libs.androidx.junit
+   testImplementation libs.mockito.core
+@@ -307,6 +318,12 @@ def allowedPermissions = [
+     "name='android.permission.POST_NOTIFICATIONS'",
+     // wake lock
+     "name='android.permission.WAKE_LOCK'",
++    // ARVAIR: motor-kijelző WiFi Direct + QR párosítás
++    "name='android.permission.ACCESS_WIFI_STATE'",
++    "name='android.permission.CHANGE_WIFI_STATE'",
++    "name='android.permission.CHANGE_NETWORK_STATE'",
++    "name='android.permission.NEARBY_WIFI_DEVICES' usesPermissionFlags='neverForLocation'",
++    "name='android.permission.CAMERA'",
+     // Android Auto
+     "name='androidx.car.app.NAVIGATION_TEMPLATES'",
+     "name='androidx.car.app.ACCESS_SURFACE'",
+@@ -317,11 +334,13 @@ def allowedPermissions = [
+     "name='android.permission.RECEIVE_BOOT_COMPLETED'",
+     // comes from androidx.core:core:1.17.0
+     // Regex to allow it for the following app packages:
+-    // app.organicmaps
+-    // app.organicmaps.(debug|beta|profileable)
+-    // app.organicmaps.web
+-    // app.organicmaps.web.(debug|beta|profileable)
+-    ~/name='app\.organicmaps(\.web)?(\.debug|\.beta|\.profileable)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'/
++    // app.arvair
++    // app.arvair.(debug|beta|profileable)
++    // app.arvair.web
++    // app.arvair.web.(debug|beta|profileable)
++    // ARVAIR: "app.organicmaps" -> "app.arvair", az applicationId (rootProject.ext.appId,
++    // android/build.gradle) átnevezésével összhangban - lásd ott a megjegyzést.
++    ~/name='app\.arvair(\.web)?(\.debug|\.beta|\.profileable)?\.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'/
+ ]
+ registerCheckApkPermissionsTasks(project, allowedPermissions)
+ 
+diff --git a/android/app/src/debug/AndroidManifest.xml b/android/app/src/debug/AndroidManifest.xml
+index 60d15e7..1c99bc1 100644
+--- a/android/app/src/debug/AndroidManifest.xml
++++ b/android/app/src/debug/AndroidManifest.xml
+@@ -1,3 +1,20 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+-  <application android:gwpAsanMode="always" />
++  <application android:gwpAsanMode="always">
++    <!-- ARVAIR: developer diagnostic Activities for isolated testing of the map
++         rendering pipeline - INTENTIONALLY debug-build only, nothing in the app's own
++         UI references them, they can only be launched via "adb shell am start". -->
++    <activity
++        android:name="app.organicmaps.motodisplay.MotoTestActivity"
++        android:theme="@style/MwmTheme.MainActivity"
++        android:exported="true"
++        android:configChanges="uiMode"
++        android:screenOrientation="fullUser"/>
++
++    <activity
++        android:name="app.organicmaps.motodisplay.MotoPresentationTestActivity"
++        android:theme="@style/MwmTheme.MainActivity"
++        android:exported="true"
++        android:configChanges="uiMode"
++        android:screenOrientation="fullUser"/>
++  </application>
+ </manifest>
+diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
+index f0a424b..dfa3907 100644
+--- a/android/app/src/main/AndroidManifest.xml
++++ b/android/app/src/main/AndroidManifest.xml
+@@ -28,6 +28,16 @@
+   <uses-permission android:name="android.permission.ACCESS_LOCATION_EXTRA_COMMANDS" />
+   <uses-permission android:name="android.permission.INTERNET"/>
+   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
++
++  <!-- ARVAIR: motorcycle-display WiFi Direct connection + QR pairing -->
++  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
++  <uses-permission android:name="android.permission.CHANGE_WIFI_STATE"/>
++  <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE"/>
++  <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES"
++      android:usesPermissionFlags="neverForLocation"
++      tools:targetApi="tiramisu"/>
++  <uses-permission android:name="android.permission.CAMERA"/>
++  <uses-feature android:name="android.hardware.camera" android:required="false"/>
+   <!--
+     https://developer.android.com/reference/androidx/core/app/JobIntentService:
+     When running on Android O, the JobScheduler will take care of wake locks
+@@ -440,6 +450,32 @@
+         android:screenOrientation="fullUser"
+         android:windowSoftInputMode="stateAlwaysHidden|adjustResize"/>
+ 
++    <activity
++        android:name="app.organicmaps.arvair.MotoConnectActivity"
++        android:theme="@style/MwmTheme.MainActivity"
++        android:exported="true"
++        android:screenOrientation="portrait"
++        android:keepScreenOn="true"/>
++
++    <activity
++        android:name="app.organicmaps.arvair.PortraitCaptureActivity"
++        android:screenOrientation="portrait"
++        android:stateNotNeeded="true"
++        android:theme="@style/Theme.AppCompat.NoActionBar"
++        android:windowSoftInputMode="stateAlwaysHidden"
++        android:exported="false"/>
++
++    <service
++        android:name="app.organicmaps.arvair.MotoStreamService"
++        android:exported="false"
++        android:foregroundServiceType="location"/>
++    <!-- Live field-test feedback (2026-07-19): the "dataSync" type (Android 15+) is
++         subject to a 6-hour runtime limit within 24 hours - a 6+ hour motorcycle trip
++         easily runs into this, at which point the system KILLS the whole app with a
++         ForegroundServiceDidNotStopInTimeException (not just stopping the service). The
++         "location" type also more accurately describes what this service does (live
++         navigation mirroring), and isn't subject to this limit - "dataSync" removed. -->
++
+     <activity-alias
+         android:name="${applicationId}.ManageSpaceActivity"
+         android:exported="true"
+diff --git a/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java b/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
+index bf1651c..fc4367c 100644
+--- a/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
++++ b/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
+@@ -2,19 +2,30 @@ package app.organicmaps;
+ 
+ import android.content.Intent;
+ import android.os.Bundle;
++import android.view.View;
++import android.widget.Button;
++import android.widget.TextView;
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
++import androidx.annotation.StringRes;
+ import app.organicmaps.base.BaseMwmFragmentActivity;
++import app.organicmaps.arvair.MotoStreamService;
++import app.organicmaps.arvair.MotoWifiDirectScanner;
++import app.organicmaps.sdk.Map;
+ import app.organicmaps.sdk.display.DisplayChangedListener;
+ import app.organicmaps.sdk.display.DisplayManager;
+ import app.organicmaps.sdk.display.DisplayType;
++import app.organicmaps.sdk.location.LocationState;
+ 
+-public class MapPlaceholderActivity extends BaseMwmFragmentActivity implements DisplayChangedListener
++public class MapPlaceholderActivity extends BaseMwmFragmentActivity
++    implements DisplayChangedListener, MotoStreamService.ConnectionListener
+ {
+   @SuppressWarnings("NotNullFieldNotInitialized")
+   @NonNull
+   private DisplayManager mDisplayManager;
+   private boolean mRemoveDisplayListener = true;
++  private TextView mConnectionWarning;
++  private Button mFollowButton;
+ 
+   @Override
+   protected void onSafeCreate(@Nullable Bundle savedInstanceState)
+@@ -22,10 +33,161 @@ public class MapPlaceholderActivity extends BaseMwmFragmentActivity implements D
+     super.onSafeCreate(savedInstanceState);
+     setContentView(R.layout.activity_map_placeholder);
+ 
++    // ARVAIR: instead of the static XML text, show the saved motorcycle's nickname/name
++    // (or a generic text if neither is set) - see
++    // MotoConnectActivity.getMotorDisplayLabel().
++    ((TextView) findViewById(R.id.moto_placeholder_title)).setText(
++        getString(R.string.moto_placeholder_title,
++            app.organicmaps.arvair.MotoConnectActivity.getMotorDisplayLabel(this)));
++
+     mDisplayManager = MwmApplication.from(this).getDisplayManager();
+     mDisplayManager.addListener(DisplayType.Device, this);
+ 
++    mConnectionWarning = findViewById(R.id.moto_connection_warning);
++
+     findViewById(R.id.btn_continue).setOnClickListener((unused) -> mDisplayManager.changeDisplay(DisplayType.Device));
++
++    // ARVAIR: the motorcycle's display isn't touch-capable, so the map shown on it has to
++    // be controlled from here, on the phone, while this placeholder is visible.
++    //
++    // Live field-test feedback (2026-07-18): 6-7 seconds pass between the button press and
++    // the visible change on the motorcycle's display - to precisely measure how much of
++    // that is caused by the render/encode/send chain (as opposed to a previously, mistakenly
++    // assumed input-path delay - the motorcycle's display is passive, it has no input of its
++    // own), we log the EXACT moment of the button press here, so it can be directly compared
++    // in arvair.log against MotoStreamService's own, similarly timestamped
++    // "first/next video frame" style log lines.
++    findViewById(R.id.btn_moto_zoom_in).setOnClickListener((unused) -> {
++      app.organicmaps.arvair.AppLog.add("Zoom button (phone): zoomIn pressed");
++      Map.zoomIn();
++    });
++    findViewById(R.id.btn_moto_zoom_out).setOnClickListener((unused) -> {
++      app.organicmaps.arvair.AppLog.add("Zoom button (phone): zoomOut pressed");
++      Map.zoomOut();
++    });
++    mFollowButton = findViewById(R.id.btn_moto_follow);
++    mFollowButton.setOnClickListener((unused) -> {
++      LocationState.nativeSwitchToNextMode();
++      updateFollowButtonLabel();
++    });
++    updateFollowButtonLabel();
++
++    findViewById(R.id.btn_moto_disconnect).setOnClickListener((unused) -> confirmDisconnectMoto());
++    ((Button) findViewById(R.id.btn_moto_disconnect)).setText(R.string.car_moto_disconnect);
++
++    mView3dButton = findViewById(R.id.btn_moto_view_3d);
++    mView3dButton.setOnClickListener((unused) -> toggle3d());
++    updateView3dButtonLabel();
++  }
++
++  private Button mView3dButton;
++
++  // Live field-test feedback (2026-09-24): confirmed (checked on another phone, with the
++  // factory Organic Maps app) that nativeSet3dMode()/Allow3dMode() ONLY allows the camera to
++  // tilt DURING active navigation - without an active route being followed it has no visible
++  // effect at all. This is exactly the common case for off-road motorcycle riding: following
++  // a GPX track visually, without native route planning. The native "force" call needed for
++  // this (Framework::ForcePerspective(), see libs/map/framework.cpp) isn't tied to routing -
++  // but since there's no native "getter" for the ACTUAL, live perspective state, we keep
++  // track of it here, on the Java side.
++  private boolean mPerspectiveForced = false;
++
++  private void toggle3d() {
++    mPerspectiveForced = !mPerspectiveForced;
++    app.organicmaps.sdk.Framework.nativeForcePerspective(mPerspectiveForced);
++    app.organicmaps.arvair.AppLog.add("3D view (motorcycle display): " + (mPerspectiveForced ? "ON" : "OFF"));
++    updateView3dButtonLabel();
++  }
++
++  // Following the same live field-test pattern as updateFollowButtonLabel(): the button
++  // should always show what it will switch TO when pressed, not the current state.
++  private void updateView3dButtonLabel() {
++    if (mView3dButton == null) return;
++    mView3dButton.setText(mPerspectiveForced ? R.string.car_moto_view_2d : R.string.car_moto_view_3d);
++  }
++
++  // Live field-test feedback (2026-07-17): the button should always show what it will
++  // switch TO when pressed (not the current state) - the native cycle order is
++  // NOT_FOLLOW -> FOLLOW -> FOLLOW_AND_ROTATE -> NOT_FOLLOW.
++  private void updateFollowButtonLabel()
++  {
++    if (mFollowButton == null)
++      return;
++    final int mode = Map.isEngineCreated() ? LocationState.getMode() : LocationState.NOT_FOLLOW_NO_POSITION;
++    @StringRes final int labelRes;
++    switch (mode)
++    {
++      case LocationState.PENDING_POSITION:
++      case LocationState.NOT_FOLLOW_NO_POSITION:
++      case LocationState.NOT_FOLLOW:
++        labelRes = R.string.car_moto_follow_action_follow;
++        break;
++      case LocationState.FOLLOW:
++        labelRes = R.string.car_moto_follow_action_direction;
++        break;
++      case LocationState.FOLLOW_AND_ROTATE:
++        labelRes = R.string.car_moto_follow_action_off;
++        break;
++      default:
++        labelRes = R.string.car_moto_follow_action_follow;
++    }
++    mFollowButton.setText(labelRes);
++  }
++
++  // Live field-test feedback (2026-07-17): the log showed several consecutive,
++  // unintentional disconnects - vibration in a motorcycle mount can cause accidental
++  // (phantom) touches on the screen. Because of this, a confirmation prompt guards this
++  // button too.
++  private void confirmDisconnectMoto()
++  {
++    new androidx.appcompat.app.AlertDialog.Builder(this)
++        .setTitle(R.string.moto_connect_disconnect_confirm_title)
++        .setMessage(R.string.moto_connect_disconnect_confirm_message)
++        .setPositiveButton(R.string.moto_connect_disconnect_confirm_positive, (dialog, which) -> disconnectMoto())
++        .setNegativeButton(R.string.moto_connect_disconnect_confirm_negative, null)
++        .show();
++  }
++
++  // Does the same thing as MotoConnectActivity's disconnectAll() (see there), just
++  // reachable from here too, while riding on the motorcycle, without having to navigate
++  // back to the connect screen.
++  private void disconnectMoto()
++  {
++    MotoWifiDirectScanner scanner = MotoWifiDirectScanner.get(this);
++    android.net.wifi.p2p.WifiP2pManager manager = scanner.getManager();
++    android.net.wifi.p2p.WifiP2pManager.Channel channel = scanner.getChannel();
++    if (manager != null && channel != null)
++    {
++      manager.cancelConnect(channel, null);
++      manager.removeGroup(channel, null);
++    }
++    MotoStreamService.stop(this);
++    app.organicmaps.arvair.AppLog.add("Disconnected (phone placeholder button)");
++    scanner.refreshEnabledState();
++  }
++
++  @Override
++  protected void onStart()
++  {
++    super.onStart();
++    // In-app feedback for when the connection to the motorcycle drops - there's no
++    // system notification for it; we show it here, on the placeholder screen (which is
++    // visible anyway while riding).
++    MotoStreamService.setConnectionListener(this);
++  }
++
++  @Override
++  protected void onStop()
++  {
++    super.onStop();
++    MotoStreamService.setConnectionListener(null);
++  }
++
++  @Override
++  public void onConnectionLive(boolean live)
++  {
++    if (mConnectionWarning != null)
++      mConnectionWarning.setVisibility(live ? View.GONE : View.VISIBLE);
+   }
+ 
+   @Override
+diff --git a/android/app/src/main/java/app/organicmaps/MwmActivity.java b/android/app/src/main/java/app/organicmaps/MwmActivity.java
+index e157f29..2a1a694 100644
+--- a/android/app/src/main/java/app/organicmaps/MwmActivity.java
++++ b/android/app/src/main/java/app/organicmaps/MwmActivity.java
+@@ -59,7 +59,6 @@ import app.organicmaps.downloader.OnmapDownloader;
+ import app.organicmaps.editor.EditorActivity;
+ import app.organicmaps.editor.FeatureCategoryActivity;
+ import app.organicmaps.editor.OsmLoginActivity;
+-import app.organicmaps.help.HelpActivity;
+ import app.organicmaps.intent.Factory;
+ import app.organicmaps.intent.IntentProcessor;
+ import app.organicmaps.location.TrackRecordingService;
+@@ -159,8 +158,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
+   @Nullable
+   private OnmapDownloader mOnmapDownloader;
+ 
+-  private String mDonatesUrl;
+-
+   private int mNavBarHeight;
+ 
+   private RoutingPlanViewModel mRoutingPlanViewModel;
+@@ -353,11 +350,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
+     BookmarkCategoriesActivity.start(this);
+   }
+ 
+-  private void showHelp()
+-  {
+-    Intent intent = new Intent(this, HelpActivity.class);
+-    startActivity(intent);
+-  }
+ 
+   public void showSearch(String query)
+   {
+@@ -582,8 +574,39 @@ public class MwmActivity extends BaseMwmFragmentActivity
+     // TrafficManager.INSTANCE.attach(mNavigationController);
+     initOnmapDownloader();
+     initPositionChooser();
++    initARVAIRButton();
+   }
+ 
++  // ARVAIR: visibility of the live/dead connection-indicator dot - there used to be a
++  // separate floating button here too, to hand control back to the phone, but it
++  // duplicated the map's bottom toolbar "help" button (map_buttons_help, ic_cast_to_moto) -
++  // confirmed via live field testing (2026-07-14) that both were visible at once,
++  // redundantly - so that button was removed, we only manage the dot here.
++  private void initARVAIRButton()
++  {
++    mARVAIRStatusDot = findViewById(R.id.moto_status_dot);
++    if (mARVAIRStatusDot == null)
++      return;
++    mARVAIRStatusDot.setVisibility(mDisplayManager.isCarConnected() ? View.VISIBLE : View.GONE);
++  }
++
++  // Live/dead connection dot - see its counterpart on the motorcycle side in
++  // MotoMapPresentation; the same MotoStreamService watches and signals both at once (a
++  // bug found via live field testing, 2026-07-12: the stream sometimes dropped silently,
++  // and nothing indicated this until now).
++  private View mARVAIRStatusDot;
++  private final app.organicmaps.arvair.MotoStreamService.ConnectionListener mArvairConnectionListener =
++      live -> {
++        if (mARVAIRStatusDot == null)
++          return;
++        android.graphics.drawable.Drawable bg = mARVAIRStatusDot.getBackground();
++        if (bg instanceof android.graphics.drawable.GradientDrawable)
++          ((android.graphics.drawable.GradientDrawable) bg).setColor(live ? 0xFF2ECC71 : 0xFFE74C3C);
++        else
++          mARVAIRStatusDot.setBackgroundTintList(
++              android.content.res.ColorStateList.valueOf(live ? 0xFF2ECC71 : 0xFFE74C3C));
++      };
++
+   private void updateDrivingOptionCount()
+   {
+     mRoutingPlanViewModel.setDrivingOptionsCount(RoutingOptions.getActiveRoadTypes().size());
+@@ -730,7 +753,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
+       closeFloatingPanels();
+       showBottomSheet(MAIN_MENU_ID);
+     }
+-    case help -> showHelp();
++    case help -> onMotoHelpButtonClick();
+     case trackRecordingStatus -> toggleTrackRecordingPP();
+     }
+   }
+@@ -959,12 +982,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
+     LocationState.nativeSetListener(this);
+     MwmApplication.from(this).getLocationHelper().addListener(this);
+     Utils.keepScreenOn(Config.isKeepScreenOnEnabled() || RoutingController.get().isNavigating(), getWindow());
++    initARVAIRButton();
++    app.organicmaps.arvair.MotoStreamService.setConnectionListener(mArvairConnectionListener);
+   }
+ 
+   @Override
+   protected void onStop()
+   {
+     super.onStop();
++    app.organicmaps.arvair.MotoStreamService.setConnectionListener(null);
+ 
+     Framework.nativeRemovePlacePageActivationListener(this);
+     BookmarkManager.INSTANCE.removeLoadingListener(this);
+@@ -1894,11 +1920,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
+     showDownloader(false);
+   }
+ 
+-  public void onDonateOptionSelected()
+-  {
+-    Utils.openUrl(this, mDonatesUrl);
+-    Framework.nativeDidShowDonationPage();
+-  }
+ 
+   public void onSettingsOptionSelected()
+   {
+@@ -1907,6 +1928,32 @@ public class MwmActivity extends BaseMwmFragmentActivity
+     startActivity(intent);
+   }
+ 
++  public void onARVAIROptionSelected()
++  {
++    Intent intent = new Intent(this, app.organicmaps.arvair.MotoConnectActivity.class);
++    closeFloatingPanels();
++    startActivity(intent);
++  }
++
++  // Quick action, only shown in the menu once the motorcycle stream is already running -
++  // the same call the map screen's own button uses.
++  public void onMotoSwitchToCarSelected()
++  {
++    closeFloatingPanels();
++    mDisplayManager.changeDisplay(DisplayType.Car);
++  }
++
++  // Replaces the map screen's bottom toolbar's former "help/donate" button - always the
++  // motorcycle-mirroring quick action: if the stream is already running, switches straight
++  // to the motorcycle's display; if not connected yet, opens the pairing/connect screen.
++  private void onMotoHelpButtonClick()
++  {
++    if (mDisplayManager.isCarConnected())
++      onMotoSwitchToCarSelected();
++    else
++      onARVAIROptionSelected();
++  }
++
+   private void openVoiceInstructionsSettings()
+   {
+     SettingsActivity.startForVoiceInstructions(this);
+@@ -2001,9 +2048,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
+                                         this::onAddPlaceOptionSelected));
+       items.add(new MenuBottomSheetItem(R.string.download_maps, R.drawable.ic_download, getDownloadMapsCounter(),
+                                         this::onDownloadMapsOptionSelected));
+-      mDonatesUrl = Utils.getDonateUrl(getApplicationContext());
+-      if (!TextUtils.isEmpty(mDonatesUrl))
+-        items.add(new MenuBottomSheetItem(R.string.donate, R.drawable.ic_donate, this::onDonateOptionSelected));
++      items.add(new MenuBottomSheetItem(R.string.moto_arvair_menu, R.drawable.ic_moto_connected,
++                                        this::onARVAIROptionSelected));
++      if (mDisplayManager.isCarConnected())
++        items.add(new MenuBottomSheetItem(R.string.moto_switch_to_car, R.drawable.ic_cast_to_moto,
++                                          this::onMotoSwitchToCarSelected));
+       items.add(new MenuBottomSheetItem(R.string.settings, R.drawable.ic_settings, this::onSettingsOptionSelected));
+       items.add(new MenuBottomSheetItem(R.string.start_track_recording, R.drawable.ic_track_recording_off, -1,
+                                         this::onTrackRecordingOptionSelected));
+diff --git a/android/app/src/main/java/app/organicmaps/MwmApplication.java b/android/app/src/main/java/app/organicmaps/MwmApplication.java
+index 9b3b8d9..15d45ca 100644
+--- a/android/app/src/main/java/app/organicmaps/MwmApplication.java
++++ b/android/app/src/main/java/app/organicmaps/MwmApplication.java
+@@ -132,6 +132,24 @@ public class MwmApplication extends Application implements Application.ActivityL
+ 
+     registerActivityLifecycleCallbacks(this);
+     mDisplayManager = new DisplayManager();
++
++    // ARVAIR: WiFi Direct background discovery starts HERE ALREADY, at app startup (if
++    // there's a saved motorcycle and the user hasn't turned it off) - we do NOT wait for
++    // the user to open the motorcycle-connect screen, since they might never open it in a
++    // given session, yet still want a fast reconnect.
++    app.organicmaps.arvair.MotoWifiDirectScanner.get(this).refreshEnabledState();
++
++    // ARVAIR: "Automatically connect to the saved motorcycle at app startup" toggle
++    // (off by default) - if enabled, starts MotoConnectActivity HERE, right after the app
++    // process starts, with an automatic-flag (see
++    // MotoConnectActivity.autoConnectIfEnabled()), which runs the SAME, already-tested
++    // connection logic as if the user had pressed the "Reconnect" button.
++    app.organicmaps.arvair.MotoConnectActivity.autoConnectIfEnabled(this,
++        app.organicmaps.arvair.MotoConnectActivity.KEY_AUTO_CONNECT_ON_STARTUP);
++
++    // A separate, isolated test tool - see the comment on MotoDebugBridge. Only does
++    // anything in debug builds; has no effect on the normal (WiFi Direct) connection path.
++    app.organicmaps.arvair.MotoDebugBridge.installIfDebug(this);
+   }
+ 
+   public boolean initOrganicMaps(@Nullable Runnable onComplete) throws IOException
+diff --git a/android/app/src/main/java/app/organicmaps/SplashActivity.java b/android/app/src/main/java/app/organicmaps/SplashActivity.java
+index 393d024..d2853f6 100644
+--- a/android/app/src/main/java/app/organicmaps/SplashActivity.java
++++ b/android/app/src/main/java/app/organicmaps/SplashActivity.java
+@@ -60,6 +60,12 @@ public class SplashActivity extends AppCompatActivity
+     setContentView(R.layout.activity_splash);
+     adjustBrandingInfoPadding();
+ 
++    // ARVAIR: build identification on the splash screen (see the comment on
++    // BuildConfig.MOTO_BUILD_TIMESTAMP in app/build.gradle) - a minute-precision build
++    // timestamp, so a remote tester's screenshot unambiguously shows which build is running.
++    ((android.widget.TextView) findViewById(R.id.moto_build_version))
++        .setText(getString(R.string.moto_splash_version, BuildConfig.MOTO_BUILD_TIMESTAMP));
++
+     // https://github.com/organicmaps/organicmaps/issues/11938
+     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2)
+       getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);
+diff --git a/android/app/src/main/java/app/organicmaps/help/HelpFragment.java b/android/app/src/main/java/app/organicmaps/help/HelpFragment.java
+index 371d82b..3725ac2 100644
+--- a/android/app/src/main/java/app/organicmaps/help/HelpFragment.java
++++ b/android/app/src/main/java/app/organicmaps/help/HelpFragment.java
+@@ -45,6 +45,10 @@ public class HelpFragment extends BaseMwmFragment implements View.OnClickListene
+     View root = inflater.inflate(R.layout.about, container, false);
+ 
+     ((TextView) root.findViewById(R.id.version)).setText(BuildConfig.VERSION_NAME);
++    // ARVAIR: the same build identification as on the splash screen (see
++    // SplashActivity.java) - here too, so remote testers can easily verify it.
++    ((TextView) root.findViewById(R.id.moto_build_info))
++        .setText(getString(R.string.moto_about_build_info, BuildConfig.MOTO_BUILD_TIMESTAMP));
+ 
+     final boolean isLandscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+ 
+diff --git a/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java b/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java
+index d98ccd3..54a231b 100644
+--- a/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java
++++ b/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java
+@@ -6,7 +6,6 @@ import android.content.Context;
+ import android.content.res.Configuration;
+ import android.graphics.drawable.Drawable;
+ import android.os.Bundle;
+-import android.text.TextUtils;
+ import android.util.TypedValue;
+ import android.view.LayoutInflater;
+ import android.view.View;
+@@ -34,7 +33,6 @@ import app.organicmaps.sdk.maplayer.traffic.TrafficManager;
+ import app.organicmaps.sdk.routing.RoutingController;
+ import app.organicmaps.sdk.util.Config;
+ import app.organicmaps.search.SearchPageViewModel;
+-import app.organicmaps.util.ThemeUtils;
+ import app.organicmaps.util.UiUtils;
+ import app.organicmaps.util.Utils;
+ import app.organicmaps.util.WindowInsetUtils;
+@@ -204,6 +202,7 @@ public class MapButtonsController extends Fragment
+       break;
+     case search: mSearchWheel.show(show);
+     case bookmarks:
++    case help:
+     case menu: UiUtils.showIf(show, buttonView); break;
+     case trackRecordingStatus:
+       UiUtils.showIf(show, buttonView);
+@@ -298,23 +297,15 @@ public class MapButtonsController extends Fragment
+     if (!(view instanceof FloatingActionButton helpButton))
+       return;
+ 
+-    if (Framework.nativeCanShowCrowdfundingPromo() && !TextUtils.isEmpty(Utils.getDonateUrl(requireContext())))
+-    {
+-      helpButton.setImageResource(R.drawable.ic_crowdfunding);
+-      helpButton.getDrawable().setTintList(null);
+-    }
+-    else if (Config.isNY() && !TextUtils.isEmpty(Utils.getDonateUrl(requireContext())))
+-    {
+-      helpButton.setImageResource(R.drawable.ic_christmas_tree);
+-      helpButton.getDrawable().setTintList(null);
+-    }
+-    else
+-    {
+-      helpButton.setImageResource(app.organicmaps.branding.R.drawable.logo);
+-      // Keep this button colorful in normal theme.
+-      if (!ThemeUtils.isDarkTheme(requireContext()))
+-        helpButton.getDrawable().setTintList(null);
+-    }
++    // ARVAIR: this button always shows the motorcycle-mirroring quick action - replacing
++    // the factory Organic Maps logo and the occasional donation-promo icons
++    // (crowdfunding/Christmas tree) that used to needlessly occupy this important,
++    // easy-to-reach spot.
++    // IMPORTANT: we don't call setTintList(null), so the button gets the normal, themed
++    // (grayish) icon color, just like the neighboring search/bookmark/menu buttons - per a
++    // live complaint, this used to be overridden, which made the icon show up white and
++    // hard to see against the gray button background.
++    helpButton.setImageResource(R.drawable.ic_cast_to_moto);
+   }
+ 
+   public void updateLayerButton()
+diff --git a/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml b/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml
+index 19da429..802e1af 100644
+--- a/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml
++++ b/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml
+@@ -48,6 +48,14 @@
+       android:layout_marginBottom="@dimen/margin_half"
+       app:layout_constraintBottom_toTopOf="@+id/btn_bookmarks"
+       app:layout_constraintStart_toStartOf="parent" />
++    <!-- ARVAIR: during navigation (landscape, tall display), above the search icon. -->
++    <include
++      layout="@layout/map_buttons_help"
++      android:layout_width="wrap_content"
++      android:layout_height="wrap_content"
++      android:layout_marginBottom="@dimen/margin_half"
++      app:layout_constraintBottom_toTopOf="@+id/btn_search"
++      app:layout_constraintStart_toStartOf="parent" />
+   </androidx.constraintlayout.widget.ConstraintLayout>
+   <include
+     layout="@layout/map_status_track_recording"
+diff --git a/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml b/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml
+index ab9683d..f9ada3f 100644
+--- a/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml
++++ b/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml
+@@ -48,6 +48,16 @@
+       android:layout_marginBottom="@dimen/margin_half"
+       app:layout_constraintBottom_toTopOf="@+id/btn_bookmarks"
+       app:layout_constraintStart_toStartOf="parent" />
++    <!-- ARVAIR: during navigation, this layout (this file - the layout-h400dp variant,
++         which is the one actually in use on this phone) used to be completely missing
++         the motorcycle-mirroring button. It goes above the search icon. -->
++    <include
++      layout="@layout/map_buttons_help"
++      android:layout_width="wrap_content"
++      android:layout_height="wrap_content"
++      android:layout_marginBottom="@dimen/margin_half"
++      app:layout_constraintBottom_toTopOf="@+id/btn_search"
++      app:layout_constraintStart_toStartOf="parent" />
+   </androidx.constraintlayout.widget.ConstraintLayout>
+   <include
+     layout="@layout/map_status_track_recording"
+diff --git a/android/app/src/main/res/layout-land/about.xml b/android/app/src/main/res/layout-land/about.xml
+index e8dca51..97f67ed 100644
+--- a/android/app/src/main/res/layout-land/about.xml
++++ b/android/app/src/main/res/layout-land/about.xml
+@@ -43,6 +43,18 @@
+             android:textIsSelectable="true"
+             tools:text="2021.10.15-15-Google" />
+ 
++          <!-- ARVAIR: see the comment in layout/about.xml - same id, so HelpFragment's
++               code can fill it in the same way regardless of orientation. -->
++          <TextView
++            android:id="@+id/moto_build_info"
++            android:layout_width="match_parent"
++            android:layout_height="wrap_content"
++            android:selectAllOnFocus="true"
++            android:textAlignment="center"
++            android:textAppearance="@style/MwmTextAppearance.Body3"
++            android:textIsSelectable="true"
++            tools:text="for RIEJU Rally 307 - version: 20260718-2125" />
++
+           <TextView
+             android:layout_width="match_parent"
+             android:layout_height="wrap_content"
+diff --git a/android/app/src/main/res/layout/about.xml b/android/app/src/main/res/layout/about.xml
+index 64668e7..4355da2 100644
+--- a/android/app/src/main/res/layout/about.xml
++++ b/android/app/src/main/res/layout/about.xml
+@@ -38,6 +38,20 @@
+         android:textIsSelectable="true"
+         tools:text="2021.10.15-15-Google" />
+ 
++    <!-- ARVAIR: the same build identification as on the splash screen (see
++         SplashActivity.java), here too - so remote testers can also easily check
++         which build is running from the Settings/Help screen. -->
++    <TextView
++        android:id="@+id/moto_build_info"
++        android:layout_width="match_parent"
++        android:layout_height="wrap_content"
++        android:gravity="center_horizontal"
++        android:layout_marginBottom="@dimen/margin_half"
++        android:selectAllOnFocus="true"
++        android:textAppearance="@style/MwmTextAppearance.Body3"
++        android:textIsSelectable="true"
++        tools:text="for RIEJU Rally 307 - version: 20260718-2125" />
++
+     <TextView
+         android:layout_width="match_parent"
+         android:layout_height="wrap_content"
+diff --git a/android/app/src/main/res/layout/activity_map.xml b/android/app/src/main/res/layout/activity_map.xml
+index e1c10b8..bd23d0d 100644
+--- a/android/app/src/main/res/layout/activity_map.xml
++++ b/android/app/src/main/res/layout/activity_map.xml
+@@ -47,6 +47,21 @@
+       android:layout_height="match_parent"
+       android:paddingBottom="@dimen/margin_base"
+       android:visibility="invisible" />
++
++    <!-- ARVAIR: live/dead connection indicator, top right - see its counterpart on the
++         motorcycle side in MotoMapPresentation, both updated by the same
++         MotoStreamService.ConnectionListener. -->
++    <View
++      android:id="@+id/moto_status_dot"
++      android:layout_width="14dp"
++      android:layout_height="14dp"
++      android:layout_alignParentTop="true"
++      android:layout_alignParentEnd="true"
++      android:layout_marginTop="16dp"
++      android:layout_marginEnd="16dp"
++      android:background="@drawable/oval_dot"
++      android:visibility="gone"
++      android:elevation="8dp" />
+   </RelativeLayout>
+   <androidx.fragment.app.FragmentContainerView
+     android:id="@+id/search_container_fragment"
+diff --git a/android/app/src/main/res/layout/activity_map_placeholder.xml b/android/app/src/main/res/layout/activity_map_placeholder.xml
+index 45707d7..962caba 100644
+--- a/android/app/src/main/res/layout/activity_map_placeholder.xml
++++ b/android/app/src/main/res/layout/activity_map_placeholder.xml
+@@ -4,15 +4,18 @@
+   android:layout_width="match_parent"
+   android:layout_height="match_parent"
+   xmlns:app="http://schemas.android.com/apk/res-auto"
++  xmlns:tools="http://schemas.android.com/tools"
+   android:background="?windowBackgroundForced"
+   android:gravity="center"
+   android:orientation="vertical">
+ 
+   <androidx.appcompat.widget.AppCompatImageView
+-      android:layout_width="wrap_content"
+-      android:layout_height="wrap_content"
++      android:layout_width="96dp"
++      android:layout_height="96dp"
+       android:layout_margin="32dp"
+-      app:srcCompat="@drawable/ic_car_connected" />
++      android:padding="22dp"
++      android:background="@drawable/bg_badge_accent"
++      app:srcCompat="@drawable/ic_moto_connected" />
+ 
+   <LinearLayout
+       android:layout_width="match_parent"
+@@ -23,10 +26,11 @@
+       android:orientation="vertical">
+ 
+     <TextView
++        android:id="@+id/moto_placeholder_title"
+         android:layout_width="wrap_content"
+         android:layout_height="wrap_content"
+         android:layout_marginBottom="8dp"
+-        android:text="@string/aa_connected_title"
++        android:text="@string/moto_placeholder_title"
+         android:textAlignment="center"
+         android:textAppearance="@style/TextAppearance.MaterialComponents.Headline4"
+         android:textStyle="bold" />
+@@ -37,8 +41,97 @@
+         android:text="@string/car_used_on_the_car_screen"
+         android:textAlignment="center"
+         android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
++
++    <TextView
++        android:id="@+id/moto_connection_warning"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="12dp"
++        android:text="@string/moto_connection_lost"
++        android:textAlignment="center"
++        android:textColor="#FFC107"
++        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
++        android:visibility="gone"
++        tools:visibility="visible" />
+   </LinearLayout>
+ 
++  <!-- ARVAIR: the motorcycle's display isn't touch-capable, so it has to be possible
++       to control its map from here, on the phone - zoom and follow/heading-mode
++       switching are the most important, so they ended up here. Live field-test feedback
++       (2026-07-17): the - and + buttons should sit next to each other, the follow
++       button should always show what it will switch TO (see
++       MapPlaceholderActivity.updateFollowButtonLabel()), and a disconnect button goes
++       on the right edge too. -->
++  <LinearLayout
++      android:layout_width="match_parent"
++      android:layout_height="wrap_content"
++      android:layout_marginStart="32dp"
++      android:layout_marginEnd="32dp"
++      android:layout_marginTop="24dp"
++      android:orientation="horizontal">
++
++    <Button
++        android:id="@+id/btn_moto_zoom_out"
++        style="@style/MwmWidget.Button.Accent"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:layout_marginEnd="4dp"
++        android:textSize="20sp"
++        android:text="—" />
++
++    <Button
++        android:id="@+id/btn_moto_zoom_in"
++        style="@style/MwmWidget.Button.Accent"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:layout_marginStart="4dp"
++        android:layout_marginEnd="4dp"
++        android:textSize="20sp"
++        android:text="+" />
++
++    <Button
++        android:id="@+id/btn_moto_follow"
++        style="@style/MwmWidget.Button.Accent"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="2"
++        android:layout_marginStart="4dp"
++        android:layout_marginEnd="4dp"
++        android:text="@string/car_moto_follow_mode" />
++
++    <Button
++        android:id="@+id/btn_moto_disconnect"
++        style="@style/MwmWidget.Button"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:layout_marginStart="4dp"
++        android:gravity="center"
++        android:paddingStart="12dp"
++        android:paddingEnd="12dp"
++        android:drawablePadding="8dp"
++        android:background="?redButtonBackground"
++        android:textColor="#FFFFFF"
++        android:drawableStart="@drawable/ic_link_off" />
++  </LinearLayout>
++
++  <!-- ARVAIR: toggle between the 2D/3D (tilted) view of the map shown on the
++       motorcycle's display - see MapPlaceholderActivity.toggle3d(), which calls the
++       native Framework.nativeSet3dMode(). Its own row, because the row above
++       (zoom+follow+disconnect) is already four elements - smaller buttons are easier
++       to mis-tap in a vibrating motorcycle mount. -->
++  <Button
++      android:id="@+id/btn_moto_view_3d"
++      style="@style/MwmWidget.Button"
++      android:layout_width="match_parent"
++      android:layout_height="wrap_content"
++      android:layout_marginStart="32dp"
++      android:layout_marginEnd="32dp"
++      android:layout_marginTop="8dp"
++      android:text="@string/car_moto_view_3d" />
++
+   <Button
+       android:id="@+id/btn_continue"
+       style="@style/MwmWidget.Button.Accent"
+@@ -46,6 +139,6 @@
+       android:layout_height="wrap_content"
+       android:layout_marginEnd="32dp"
+       android:layout_marginStart="32dp"
+-      android:layout_marginTop="24dp"
++      android:layout_marginTop="12dp"
+       android:text="@string/car_continue_on_the_phone" />
+ </LinearLayout>
+diff --git a/android/app/src/main/res/layout/activity_splash.xml b/android/app/src/main/res/layout/activity_splash.xml
+index 4ee07e4..23c9540 100644
+--- a/android/app/src/main/res/layout/activity_splash.xml
++++ b/android/app/src/main/res/layout/activity_splash.xml
+@@ -44,5 +44,23 @@
+         android:layout_marginEnd="@dimen/margin_double"
+         android:gravity="center_horizontal"
+         android:textAppearance="@style/MwmTextAppearance.Toolbar" />
++
++    <!-- ARVAIR: build identification on the splash screen, so remote testers can
++         unambiguously tell which build is running from a screenshot. -->
++    <TextView
++        android:id="@+id/moto_build_variant"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:layout_marginTop="@dimen/margin_double"
++        android:text="@string/moto_splash_variant"
++        android:gravity="center_horizontal"
++        android:textAppearance="@style/MwmTextAppearance.Toolbar" />
++
++    <TextView
++        android:id="@+id/moto_build_version"
++        android:layout_width="wrap_content"
++        android:layout_height="wrap_content"
++        android:gravity="center_horizontal"
++        android:textAppearance="@style/MwmTextAppearance.Toolbar" />
+   </LinearLayout>
+ </androidx.constraintlayout.widget.ConstraintLayout>
+diff --git a/android/app/src/main/res/layout/map_buttons_layout_navigation.xml b/android/app/src/main/res/layout/map_buttons_layout_navigation.xml
+index d6806ce..ae30699 100644
+--- a/android/app/src/main/res/layout/map_buttons_layout_navigation.xml
++++ b/android/app/src/main/res/layout/map_buttons_layout_navigation.xml
+@@ -48,6 +48,18 @@
+       android:layout_alignParentBottom="true"
+       app:layout_constraintBottom_toBottomOf="parent"
+       app:layout_constraintStart_toStartOf="parent" />
++    <!-- ARVAIR: during navigation, this layout (this file) used to be completely
++         missing the motorcycle-mirroring button - the regular (non-navigating) mode's
++         map_buttons_bottom.xml has it, but this navigation variant didn't. It goes
++         above the search icon, the same way zoom is above the location indicator on
++         the right. -->
++    <include
++      layout="@layout/map_buttons_help"
++      android:layout_width="wrap_content"
++      android:layout_height="wrap_content"
++      android:layout_marginBottom="@dimen/margin_half"
++      app:layout_constraintBottom_toTopOf="@+id/btn_search"
++      app:layout_constraintStart_toStartOf="parent" />
+   </androidx.constraintlayout.widget.ConstraintLayout>
+   <include
+     layout="@layout/map_status_track_recording"
+diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml
+index 45e786a..e5ff1d2 100644
+--- a/android/app/src/main/res/values-de/strings.xml
++++ b/android/app/src/main/res/values-de/strings.xml
+@@ -918,4 +918,74 @@
+     <string name="color_picker_grid">Raster</string>
+     <!-- Accessibility label for the voice-search mic button in the search bar -->
+     <string name="voice_search">Sprachsuche</string>
++
++    <!-- ARVAIR: Motorrad-Display-Kopplung -->
++    <string name="moto_arvair_menu">ARVAIR – Mit Motorrad-Display verbinden</string>
++    <string name="car_moto_follow_mode">Folgen / Richtung</string>
++    <string name="moto_switch_to_car">Zum Motorrad-Display wechseln</string>
++    <string name="moto_connection_lost">⚠ Verbindung zum Motorrad verloren – Wiederverbindung wird versucht…</string>
++    <string name="moto_connect_qr_scan_btn">QR-Code scannen (Motorrad koppeln)</string>
++    <string name="moto_connect_debug_log_header">Debug-Protokoll</string>
++    <string name="moto_connect_copy_log_desc">Protokoll in die Zwischenablage kopieren</string>
++    <string name="moto_connect_clear_log_desc">Protokoll löschen</string>
++    <string name="moto_connect_disconnect_confirm_title">Trennen?</string>
++    <string name="moto_connect_disconnect_confirm_message">Dadurch wird die Verbindung zum Motorrad-Display beendet.</string>
++    <string name="moto_connect_disconnect_confirm_positive">Ja, trennen</string>
++    <string name="moto_connect_disconnect_confirm_negative">Abbrechen</string>
++    <string name="moto_connect_initial_status">Kopplung / Verbindung mit dem Motorrad</string>
++    <string name="moto_connect_no_saved_motor">Noch kein gespeichertes Motorrad</string>
++    <string name="moto_connect_last_used">Zuletzt verwendet:\n%1$s</string>
++    <string name="moto_connect_nickname_dialog_title">Motorrad benennen</string>
++    <string name="moto_connect_nickname_hint">z. B. Mein Motorrad</string>
++    <string name="moto_generic_motorcycle_display">Motorrad-Display</string>
++    <string name="moto_connect_reconnect_btn">Erneut verbinden</string>
++    <string name="moto_connect_reconnect_btn_with_name">Erneut verbinden: %1$s</string>
++    <string name="moto_connect_reconnect_btn_emulator">⚠ Erneut verbinden: EMULATOR (%1$s)</string>
++    <string name="moto_connect_disconnect_btn">Trennen</string>
++    <string name="moto_connect_auto_discovery_label">Motorrad automatisch im Hintergrund suchen, solange die App geöffnet ist</string>
++    <string name="moto_connect_auto_connect_startup_label">Beim App-Start benachrichtigen, wenn das gespeicherte Motorrad gefunden wird (zum Verbinden tippen)</string>
++    <string name="moto_connect_auto_reconnect_loss_label">Bei Verbindungsabbruch zum erneuten Verbinden benachrichtigen (zum Verbinden tippen)</string>
++    <string name="moto_auto_connect_notification_channel">Motorrad Auto-Verbindung</string>
++    <string name="moto_auto_connect_notification_title">%1$s verfügbar – zum Verbinden tippen</string>
++    <string name="moto_auto_connect_notification_text">Tippen, um mit dem Motorrad-Display zu verbinden</string>
++    <string name="moto_connect_force_software_encoder_label">Software-Videokodierung (empfohlen – schnelleres, gleichmäßigeres Bild)</string>
++    <string name="moto_connect_debug_emulator_reconnect_label">DEBUG: Verbinden-Taste verbindet mit lokalem Emulator (127.0.0.1)</string>
++    <string name="moto_placeholder_title">Verbunden: %1$s</string>
++    <string name="moto_stream_connecting">Verbindung wird hergestellt…</string>
++    <string name="moto_stream_stop_btn">Stopp</string>
++    <string name="moto_qr_camera_label">Kamera:</string>
++    <string name="moto_qr_exposure_default">Belichtung: 0</string>
++    <string name="moto_qr_exposure_format">Belichtung: %1$d</string>
++    <string name="moto_qr_exposure_unsupported">Belichtung: bei dieser Kamera nicht einstellbar</string>
++    <string name="moto_qr_zoom_default">Zoom: 1,0x</string>
++    <string name="moto_qr_zoom_format">Zoom: %1$.1fx</string>
++    <string name="moto_notification_channel_name">Motorrad-Display-Übertragung</string>
++    <string name="moto_notification_channel_desc">Live-Kartenübertragung zum Motorrad-Display</string>
++    <string name="moto_notification_title">Motorrad-Display</string>
++    <string name="moto_notification_live_stream">Live-Übertragung: %1$s</string>
++    <string name="moto_notification_phone_mode">Telefon-Modus (HUD am Motorrad)</string>
++    <string name="moto_notification_connection_lost">Verbindung verloren…</string>
++    <string name="moto_notification_switch_to_phone">Zum Telefon wechseln</string>
++    <string name="moto_notification_switch_to_car">Zum Motorrad wechseln</string>
++    <string name="moto_hud_unit_kmh">km/h</string>
++    <string name="moto_map_overlay_speed">%1$s km/h</string>
++    <string name="moto_splash_variant">ARVAIR-Build</string>
++    <string name="moto_splash_version">Version: %1$s</string>
++    <string name="moto_about_build_info">ARVAIR — Version: %1$s</string>
++    <string name="car_moto_follow_action_follow">Folgen</string>
++    <string name="car_moto_follow_action_direction">Richtung</string>
++    <string name="car_moto_follow_action_off">Aus</string>
++    <string name="car_moto_disconnect">Trennen</string>
++    <string name="car_moto_view_3d">3D-Ansicht</string>
++    <string name="car_moto_view_2d">2D-Ansicht</string>
++    <!-- ARVAIR: Toast-Meldungen auf dem Verbindungsbildschirm -->
++    <string name="moto_toast_log_copied">Protokoll in die Zwischenablage kopiert</string>
++    <string name="moto_toast_log_cleared">Protokoll gelöscht</string>
++    <string name="moto_toast_not_carbit_qr">Kein Carbit-QR-Code</string>
++    <string name="moto_toast_qr_no_ssid">WLAN-SSID konnte nicht aus dem QR-Code gelesen werden</string>
++    <string name="moto_toast_no_saved_motor">Kein gespeichertes Motorrad</string>
++    <string name="moto_toast_qr_no_name">Gerätename (name) konnte nicht aus dem QR-Code gelesen werden</string>
++    <string name="moto_toast_motor_not_found">Motorrad nicht gefunden (WiFi Direct)</string>
++    <string name="moto_toast_connect_failed">Verbindung fehlgeschlagen, bitte erneut versuchen</string>
++    <string name="moto_toast_permissions_required">Kamera- und Standortberechtigung für die WLAN-Verbindung erforderlich!</string>
+ </resources>
+diff --git a/android/app/src/main/res/values-es/strings.xml b/android/app/src/main/res/values-es/strings.xml
+index ed41c00..989b120 100644
+--- a/android/app/src/main/res/values-es/strings.xml
++++ b/android/app/src/main/res/values-es/strings.xml
+@@ -922,4 +922,74 @@
+     <string name="color_picker_grid">Cuadrícula</string>
+     <!-- Accessibility label for the voice-search mic button in the search bar -->
+     <string name="voice_search">Búsqueda por voz</string>
++
++    <!-- ARVAIR: emparejamiento con la pantalla de la moto -->
++    <string name="moto_arvair_menu">ARVAIR – Conectar a la pantalla de la moto</string>
++    <string name="car_moto_follow_mode">Seguir / rumbo</string>
++    <string name="moto_switch_to_car">Cambiar a la pantalla de la moto</string>
++    <string name="moto_connection_lost">⚠ Conexión con la moto perdida - reconectando…</string>
++    <string name="moto_connect_qr_scan_btn">Escanear código QR (emparejar moto)</string>
++    <string name="moto_connect_debug_log_header">Registro de depuración</string>
++    <string name="moto_connect_copy_log_desc">Copiar registro al portapapeles</string>
++    <string name="moto_connect_clear_log_desc">Borrar registro</string>
++    <string name="moto_connect_disconnect_confirm_title">¿Desconectar?</string>
++    <string name="moto_connect_disconnect_confirm_message">Esto terminará la conexión con la pantalla de la moto.</string>
++    <string name="moto_connect_disconnect_confirm_positive">Sí, desconectar</string>
++    <string name="moto_connect_disconnect_confirm_negative">Cancelar</string>
++    <string name="moto_connect_initial_status">Emparejando / conectando con la moto</string>
++    <string name="moto_connect_no_saved_motor">Todavía no hay ninguna moto guardada</string>
++    <string name="moto_connect_last_used">Última usada:\n%1$s</string>
++    <string name="moto_connect_nickname_dialog_title">Ponle un nombre a esta moto</string>
++    <string name="moto_connect_nickname_hint">p. ej. Mi moto</string>
++    <string name="moto_generic_motorcycle_display">Pantalla de la moto</string>
++    <string name="moto_connect_reconnect_btn">Reconectar</string>
++    <string name="moto_connect_reconnect_btn_with_name">Reconectar: %1$s</string>
++    <string name="moto_connect_reconnect_btn_emulator">⚠ Reconectar: EMULADOR (%1$s)</string>
++    <string name="moto_connect_disconnect_btn">Desconectar</string>
++    <string name="moto_connect_auto_discovery_label">Buscar la moto automáticamente en segundo plano mientras la app esté abierta</string>
++    <string name="moto_connect_auto_connect_startup_label">Notificar cuando se encuentre la moto guardada al iniciar la app (toca para conectar)</string>
++    <string name="moto_connect_auto_reconnect_loss_label">Notificar para reconectar si se pierde la conexión (toca para reconectar)</string>
++    <string name="moto_auto_connect_notification_channel">Conexión automática de la moto</string>
++    <string name="moto_auto_connect_notification_title">%1$s disponible – toca para conectar</string>
++    <string name="moto_auto_connect_notification_text">Toca para conectarte a la pantalla de la moto</string>
++    <string name="moto_connect_force_software_encoder_label">Codificación de vídeo por software (recomendado – imagen más fluida y rápida)</string>
++    <string name="moto_connect_debug_emulator_reconnect_label">DEBUG: el botón Reconectar se conecta al emulador local (127.0.0.1)</string>
++    <string name="moto_placeholder_title">Conectado: %1$s</string>
++    <string name="moto_stream_connecting">Conectando…</string>
++    <string name="moto_stream_stop_btn">Detener</string>
++    <string name="moto_qr_camera_label">Cámara:</string>
++    <string name="moto_qr_exposure_default">Exposición: 0</string>
++    <string name="moto_qr_exposure_format">Exposición: %1$d</string>
++    <string name="moto_qr_exposure_unsupported">Exposición: no ajustable en esta cámara</string>
++    <string name="moto_qr_zoom_default">Zoom: 1,0x</string>
++    <string name="moto_qr_zoom_format">Zoom: %1$.1fx</string>
++    <string name="moto_notification_channel_name">Transmisión a la pantalla de la moto</string>
++    <string name="moto_notification_channel_desc">Transmisión en vivo del mapa a la pantalla de la moto</string>
++    <string name="moto_notification_title">Pantalla de la moto</string>
++    <string name="moto_notification_live_stream">Transmisión en vivo: %1$s</string>
++    <string name="moto_notification_phone_mode">Modo teléfono (HUD en la moto)</string>
++    <string name="moto_notification_connection_lost">Conexión perdida…</string>
++    <string name="moto_notification_switch_to_phone">Cambiar al teléfono</string>
++    <string name="moto_notification_switch_to_car">Cambiar a la moto</string>
++    <string name="moto_hud_unit_kmh">km/h</string>
++    <string name="moto_map_overlay_speed">%1$s km/h</string>
++    <string name="moto_splash_variant">Compilación ARVAIR</string>
++    <string name="moto_splash_version">versión: %1$s</string>
++    <string name="moto_about_build_info">ARVAIR — versión: %1$s</string>
++    <string name="car_moto_follow_action_follow">Seguir</string>
++    <string name="car_moto_follow_action_direction">Dirección</string>
++    <string name="car_moto_follow_action_off">Apagado</string>
++    <string name="car_moto_disconnect">Desconectar</string>
++    <string name="car_moto_view_3d">Vista 3D</string>
++    <string name="car_moto_view_2d">Vista 2D</string>
++    <!-- ARVAIR: mensajes toast en la pantalla de conexión -->
++    <string name="moto_toast_log_copied">Registro copiado al portapapeles</string>
++    <string name="moto_toast_log_cleared">Registro borrado</string>
++    <string name="moto_toast_not_carbit_qr">No es un código QR de Carbit</string>
++    <string name="moto_toast_qr_no_ssid">No se pudo leer el SSID WiFi del código QR</string>
++    <string name="moto_toast_no_saved_motor">No hay ninguna moto guardada</string>
++    <string name="moto_toast_qr_no_name">No se pudo leer el nombre del dispositivo (name) del código QR</string>
++    <string name="moto_toast_motor_not_found">Moto no encontrada (WiFi Direct)</string>
++    <string name="moto_toast_connect_failed">Conexión fallida, inténtalo de nuevo</string>
++    <string name="moto_toast_permissions_required">¡Se requiere permiso de cámara y ubicación para la conexión WiFi!</string>
+ </resources>
+diff --git a/android/app/src/main/res/values-hu/strings.xml b/android/app/src/main/res/values-hu/strings.xml
+index ee619d5..c7e651a 100644
+--- a/android/app/src/main/res/values-hu/strings.xml
++++ b/android/app/src/main/res/values-hu/strings.xml
+@@ -787,6 +787,9 @@
+     <string name="change_map_locale">Térkép nyelve</string>
+     <!-- OpenStreetMap text on splash screen -->
+     <string name="splash_subtitle">Térképadatok az OpenStreetMap adatbázisából</string>
++    <string name="moto_splash_variant">ARVAIR build</string>
++    <string name="moto_splash_version">verzió: %1$s</string>
++    <string name="moto_about_build_info">ARVAIR — verzió: %1$s</string>
+     <!-- Telegram group url for the "?" About page -->
+     <string name="telegram_url">https://t.me/OrganicMapsApp</string>
+     <!-- Instagram account url for the "?" About page -->
+@@ -829,6 +832,10 @@
+     <string name="car_continue_on_the_phone">Folytatás a hordozható eszközön</string>
+     <!-- Displayed on the Android Auto or CarPlay screen. Button to display maps on the car screen instead of a phone. Must be no more than 18 symbols! -->
+     <string name="car_continue_in_the_car">Az autó képernyőjére</string>
++    <string name="car_moto_follow_action_follow">Követés</string>
++    <string name="car_moto_follow_action_direction">Irány</string>
++    <string name="car_moto_follow_action_off">Ki</string>
++    <string name="car_moto_disconnect">Leválasztás</string>
+     <!-- Ask user to grant location permissions -->
+     <string name="aa_location_permissions_request">Az Organic Maps alkalmazásnak szüksége van a helymeghatározáshoz való hozzáférésre. Ha biztonságos, ellenőrizze az értesítést az eszközén.</string>
+     <!-- Notification title for permission request from AA. -->
+@@ -919,4 +926,77 @@
+     <string name="color_picker_grid">Rács</string>
+     <!-- Accessibility label for the voice-search mic button in the search bar -->
+     <string name="voice_search">Hangkeresés</string>
++
++    <!-- ARVAIR: motor kijelző párosítás/csatlakozás -->
++    <string name="moto_arvair_menu">ARVAIR – Csatlakozás a motor kijelzőjéhez</string>
++    <string name="car_moto_follow_mode">Követés / irány</string>
++    <string name="moto_switch_to_car">Váltás a motor kijelzőjére</string>
++    <string name="moto_connection_lost">⚠ Kapcsolat megszakadt a motorral - újracsatlakozásra várunk…</string>
++    <!-- ARVAIR: csatlakozás/párosítás képernyő -->
++    <string name="moto_connect_qr_scan_btn">QR kód beolvasása (motor párosítása)</string>
++    <string name="moto_connect_debug_log_header">Debug napló</string>
++    <string name="moto_connect_copy_log_desc">Napló másolása vágólapra</string>
++    <string name="moto_connect_clear_log_desc">Napló törlése</string>
++    <string name="moto_connect_disconnect_confirm_title">Leválasztás?</string>
++    <string name="moto_connect_disconnect_confirm_message">Ez megszakítja a kapcsolatot a motor kijelzőjével.</string>
++    <string name="moto_connect_disconnect_confirm_positive">Igen, leválasztás</string>
++    <string name="moto_connect_disconnect_confirm_negative">Mégse</string>
++    <string name="moto_connect_initial_status">Motor párosítása / csatlakozás</string>
++    <string name="moto_connect_no_saved_motor">Nincs még mentett motor</string>
++    <!-- ARVAIR: két sorban ("Utoljára használt:" majd alatta a név), hogy egy hosszabb
++         név/becenév kombináció ne zsúfolja össze a feliratot - lásd refreshSavedMotorUi(). -->
++    <string name="moto_connect_last_used">Utoljára használt:\n%1$s</string>
++    <!-- ARVAIR: a mentett motor koppintással átnevezhető felirata -->
++    <string name="moto_connect_nickname_dialog_title">Nevezd el a motort</string>
++    <string name="moto_connect_nickname_hint">pl. az én motorom</string>
++    <!-- ARVAIR: ha nincs sem becenév, sem QR-név a mentett motorhoz -->
++    <string name="moto_generic_motorcycle_display">Motor kijelző</string>
++    <string name="moto_connect_reconnect_btn">Újracsatlakozás</string>
++    <string name="moto_connect_reconnect_btn_with_name">Újracsatlakozás: %1$s</string>
++    <string name="moto_connect_reconnect_btn_emulator">⚠ Újracsatlakozás: EMULÁTOR (%1$s)</string>
++    <string name="moto_connect_disconnect_btn">Leválasztás</string>
++    <string name="moto_connect_auto_discovery_label">Automatikus motorkeresés a háttérben, amíg az app fut</string>
++    <string name="moto_connect_auto_connect_startup_label">Értesítés, ha megtalálja a mentett motort app-indításkor (koppintásra csatlakozik)</string>
++    <string name="moto_connect_auto_reconnect_loss_label">Értesítés újracsatlakozásra, ha megszakad a kapcsolat (koppintásra csatlakozik)</string>
++    <string name="moto_auto_connect_notification_channel">Motoros automatikus csatlakozás</string>
++    <string name="moto_auto_connect_notification_title">%1$s elérhető – koppints a csatlakozáshoz</string>
++    <string name="moto_auto_connect_notification_text">Koppints a motor kijelzőjéhez való csatlakozáshoz</string>
++    <string name="moto_connect_force_software_encoder_label">Szoftveres videó-kódolás (ajánlott – gyorsabb, egyenletesebb kép)</string>
++    <string name="moto_connect_debug_emulator_reconnect_label">DEBUG: Újracsatlakozás gomb a helyi emulátorhoz kapcsolódjon (127.0.0.1)</string>
++    <!-- ARVAIR: 2D/3D váltógomb a motor-kijelző vezérlőképernyőn -->
++    <string name="car_moto_view_3d">3D nézet</string>
++    <string name="car_moto_view_2d">2D nézet</string>
++    <!-- ARVAIR: toast üzenetek a csatlakozás-képernyőn -->
++    <string name="moto_toast_log_copied">Napló a vágólapra másolva</string>
++    <string name="moto_toast_log_cleared">Napló törölve</string>
++    <string name="moto_toast_not_carbit_qr">Nem Carbit QR kód</string>
++    <string name="moto_toast_qr_no_ssid">QR kódból nem olvasható WiFi SSID</string>
++    <string name="moto_toast_no_saved_motor">Nincs mentett motor</string>
++    <string name="moto_toast_qr_no_name">QR kódból nem olvasható eszköznév (name)</string>
++    <string name="moto_toast_motor_not_found">Motor nem található (WiFi Direct)</string>
++    <string name="moto_toast_connect_failed">Csatlakozás sikertelen, próbáld újra</string>
++    <string name="moto_toast_permissions_required">Kamera és helymeghatározás engedély szükséges a WiFi csatlakozáshoz!</string>
++    <!-- ARVAIR: %1$s a mentett motor beceneve/neve, vagy egy általános szöveg - lásd
++         MotoConnectActivity.getMotorDisplayLabel(). "Csatlakozva: X" formában, hogy
++         bármilyen felhasználó által beírt becenévvel nyelvtanilag helyes maradjon. -->
++    <string name="moto_placeholder_title">Csatlakozva: %1$s</string>
++    <!-- ARVAIR: stream-képernyő (párosítás után röviden látszik) -->
++    <string name="moto_stream_connecting">Kapcsolódás…</string>
++    <string name="moto_stream_stop_btn">Leállítás</string>
++    <!-- ARVAIR: QR-olvasó overlay -->
++    <string name="moto_qr_camera_label">Kamera:</string>
++    <string name="moto_qr_exposure_default">Fény: 0</string>
++    <string name="moto_qr_exposure_format">Fény: %1$d</string>
++    <string name="moto_qr_exposure_unsupported">Fény: nem állítható ezen a kamerán</string>
++    <string name="moto_qr_zoom_default">Zoom: 1.0x</string>
++    <string name="moto_qr_zoom_format">Zoom: %1$.1fx</string>
++    <!-- ARVAIR: állandó előtér-szolgáltatás értesítés (csak háttérbe kerüléskor látszik) -->
++    <string name="moto_notification_channel_name">Motor kijelző stream</string>
++    <string name="moto_notification_channel_desc">Élő térkép-adatfolyam küldése a motor kijelzőjére</string>
++    <string name="moto_notification_title">Motor kijelző</string>
++    <string name="moto_notification_live_stream">Élő stream: %1$s</string>
++    <string name="moto_notification_phone_mode">Telefon módban (HUD a motoron)</string>
++    <string name="moto_notification_connection_lost">Kapcsolat megszakadt…</string>
++    <string name="moto_notification_switch_to_phone">Váltás telefonra</string>
++    <string name="moto_notification_switch_to_car">Váltás motorra</string>
+ </resources>
+diff --git a/android/app/src/main/res/values-it/strings.xml b/android/app/src/main/res/values-it/strings.xml
+index da7a960..5c3e028 100644
+--- a/android/app/src/main/res/values-it/strings.xml
++++ b/android/app/src/main/res/values-it/strings.xml
+@@ -921,4 +921,74 @@
+     <string name="color_picker_grid">Griglia</string>
+     <!-- Accessibility label for the voice-search mic button in the search bar -->
+     <string name="voice_search">Ricerca vocale</string>
++
++    <!-- ARVAIR: associazione con il display della moto -->
++    <string name="moto_arvair_menu">ARVAIR – Connetti al display della moto</string>
++    <string name="car_moto_follow_mode">Segui / direzione</string>
++    <string name="moto_switch_to_car">Passa al display della moto</string>
++    <string name="moto_connection_lost">⚠ Connessione alla moto persa - riconnessione in corso…</string>
++    <string name="moto_connect_qr_scan_btn">Scansiona codice QR (associa la moto)</string>
++    <string name="moto_connect_debug_log_header">Registro di debug</string>
++    <string name="moto_connect_copy_log_desc">Copia registro negli appunti</string>
++    <string name="moto_connect_clear_log_desc">Cancella registro</string>
++    <string name="moto_connect_disconnect_confirm_title">Disconnettere?</string>
++    <string name="moto_connect_disconnect_confirm_message">Questo terminerà la connessione al display della moto.</string>
++    <string name="moto_connect_disconnect_confirm_positive">Sì, disconnetti</string>
++    <string name="moto_connect_disconnect_confirm_negative">Annulla</string>
++    <string name="moto_connect_initial_status">Associazione / connessione alla moto</string>
++    <string name="moto_connect_no_saved_motor">Nessuna moto salvata ancora</string>
++    <string name="moto_connect_last_used">Ultima usata:\n%1$s</string>
++    <string name="moto_connect_nickname_dialog_title">Assegna un nome a questa moto</string>
++    <string name="moto_connect_nickname_hint">es. La mia moto</string>
++    <string name="moto_generic_motorcycle_display">Display della moto</string>
++    <string name="moto_connect_reconnect_btn">Riconnetti</string>
++    <string name="moto_connect_reconnect_btn_with_name">Riconnetti: %1$s</string>
++    <string name="moto_connect_reconnect_btn_emulator">⚠ Riconnetti: EMULATORE (%1$s)</string>
++    <string name="moto_connect_disconnect_btn">Disconnetti</string>
++    <string name="moto_connect_auto_discovery_label">Cerca automaticamente la moto in background, mentre l\'app è aperta</string>
++    <string name="moto_connect_auto_connect_startup_label">Notifica quando la moto salvata viene trovata all\'avvio dell\'app (tocca per connetterti)</string>
++    <string name="moto_connect_auto_reconnect_loss_label">Notifica per riconnettersi in caso di perdita della connessione (tocca per riconnetterti)</string>
++    <string name="moto_auto_connect_notification_channel">Connessione automatica moto</string>
++    <string name="moto_auto_connect_notification_title">%1$s disponibile – tocca per connetterti</string>
++    <string name="moto_auto_connect_notification_text">Tocca per connetterti al display della moto</string>
++    <string name="moto_connect_force_software_encoder_label">Codifica video software (consigliata – immagine più fluida e veloce)</string>
++    <string name="moto_connect_debug_emulator_reconnect_label">DEBUG: il pulsante Riconnetti si collega all\'emulatore locale (127.0.0.1)</string>
++    <string name="moto_placeholder_title">Connesso: %1$s</string>
++    <string name="moto_stream_connecting">Connessione in corso…</string>
++    <string name="moto_stream_stop_btn">Ferma</string>
++    <string name="moto_qr_camera_label">Fotocamera:</string>
++    <string name="moto_qr_exposure_default">Esposizione: 0</string>
++    <string name="moto_qr_exposure_format">Esposizione: %1$d</string>
++    <string name="moto_qr_exposure_unsupported">Esposizione: non regolabile su questa fotocamera</string>
++    <string name="moto_qr_zoom_default">Zoom: 1,0x</string>
++    <string name="moto_qr_zoom_format">Zoom: %1$.1fx</string>
++    <string name="moto_notification_channel_name">Streaming display moto</string>
++    <string name="moto_notification_channel_desc">Streaming live della mappa verso il display della moto</string>
++    <string name="moto_notification_title">Display della moto</string>
++    <string name="moto_notification_live_stream">Streaming live: %1$s</string>
++    <string name="moto_notification_phone_mode">Modalità telefono (HUD sulla moto)</string>
++    <string name="moto_notification_connection_lost">Connessione persa…</string>
++    <string name="moto_notification_switch_to_phone">Passa al telefono</string>
++    <string name="moto_notification_switch_to_car">Passa alla moto</string>
++    <string name="moto_hud_unit_kmh">km/h</string>
++    <string name="moto_map_overlay_speed">%1$s km/h</string>
++    <string name="moto_splash_variant">Build ARVAIR</string>
++    <string name="moto_splash_version">versione: %1$s</string>
++    <string name="moto_about_build_info">ARVAIR — versione: %1$s</string>
++    <string name="car_moto_follow_action_follow">Segui</string>
++    <string name="car_moto_follow_action_direction">Direzione</string>
++    <string name="car_moto_follow_action_off">Spento</string>
++    <string name="car_moto_disconnect">Disconnetti</string>
++    <string name="car_moto_view_3d">Vista 3D</string>
++    <string name="car_moto_view_2d">Vista 2D</string>
++    <!-- ARVAIR: messaggi toast nella schermata di connessione -->
++    <string name="moto_toast_log_copied">Registro copiato negli appunti</string>
++    <string name="moto_toast_log_cleared">Registro cancellato</string>
++    <string name="moto_toast_not_carbit_qr">Non è un codice QR Carbit</string>
++    <string name="moto_toast_qr_no_ssid">Impossibile leggere l\'SSID WiFi dal codice QR</string>
++    <string name="moto_toast_no_saved_motor">Nessuna moto salvata</string>
++    <string name="moto_toast_qr_no_name">Impossibile leggere il nome del dispositivo (name) dal codice QR</string>
++    <string name="moto_toast_motor_not_found">Moto non trovata (WiFi Direct)</string>
++    <string name="moto_toast_connect_failed">Connessione fallita, riprova</string>
++    <string name="moto_toast_permissions_required">Autorizzazione fotocamera e posizione necessarie per la connessione WiFi!</string>
+ </resources>
+diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
+index b0c9754..7b9791b 100644
+--- a/android/app/src/main/res/values/strings.xml
++++ b/android/app/src/main/res/values/strings.xml
+@@ -1,6 +1,17 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+ 
++    <!-- ARVAIR: felülírja a libs/branding modul "app_name" értékét ("Organic Maps") -
++         SZÁNDÉKOSAN itt, az app modulban, NEM a branding modul fájljait szerkesztve. Az
++         Android erőforrás-egyesítés szabálya szerint az app modul saját erőforrásai
++         mindig felülírják egy függőségként behúzott modul (mint a branding) erőforrásait
++         ugyanazon a néven - ez a felülírás tehát egy tiszta, nulla-módosítási lábnyomú
++         "patch hozzáadás", a branding modul maga érintetlen marad. A debug build típusra
++         eltérő értéket az app/src/debug/res/values/strings.xml (új fájl, ugyanezzel a
++         mechanizmussal) ad, hogy a telefonon látványosan megkülönböztethető maradjon a
++         valódi, Play Store-os Organic Mapstől. -->
++    <string name="app_name" translatable="false">ARVAIR</string>
++
+     <!-- SECTION: Strings -->
+     <!-- Button text (should be short) -->
+     <string name="back">Back</string>
+@@ -82,6 +93,87 @@
+     <string name="list">List</string>
+     <!-- Settings button in system menu -->
+     <string name="settings">Settings</string>
++    <!-- ARVAIR: motor display pairing/connection menu item -->
++    <string name="moto_arvair_menu">ARVAIR – Connect to motorcycle display</string>
++    <string name="car_moto_follow_mode">Follow / heading</string>
++    <string name="moto_switch_to_car">Switch to motorcycle display</string>
++    <string name="moto_connection_lost">⚠ Connection to the motorcycle lost - waiting to reconnect…</string>
++    <!-- ARVAIR: connect/pairing screen -->
++    <string name="moto_connect_qr_scan_btn">Scan QR code (pair motorcycle)</string>
++    <string name="moto_connect_debug_log_header">Debug log</string>
++    <string name="moto_connect_copy_log_desc">Copy log to clipboard</string>
++    <string name="moto_connect_clear_log_desc">Clear log</string>
++    <!-- ARVAIR: confirmation dialog shown before disconnecting, to guard against accidental/phantom touches -->
++    <string name="moto_connect_disconnect_confirm_title">Disconnect?</string>
++    <string name="moto_connect_disconnect_confirm_message">This ends the connection to the motorcycle display.</string>
++    <string name="moto_connect_disconnect_confirm_positive">Yes, disconnect</string>
++    <string name="moto_connect_disconnect_confirm_negative">Cancel</string>
++    <string name="moto_connect_initial_status">Pairing / connecting to motorcycle</string>
++    <string name="moto_connect_no_saved_motor">No saved motorcycle yet</string>
++    <!-- ARVAIR: kept as two lines ("Last used:" then the name below) so a long name/
++         nickname combination doesn't crowd the label on one line - see refreshSavedMotorUi(). -->
++    <string name="moto_connect_last_used">Last used:\n%1$s</string>
++    <!-- ARVAIR: tap-to-rename dialog for the saved motorcycle's display label -->
++    <string name="moto_connect_nickname_dialog_title">Name this motorcycle</string>
++    <string name="moto_connect_nickname_hint">e.g. My motorcycle</string>
++    <!-- ARVAIR: fallback shown when no nickname/name is available for the saved motorcycle -->
++    <string name="moto_generic_motorcycle_display">Motorcycle display</string>
++    <string name="moto_connect_reconnect_btn">Reconnect</string>
++    <string name="moto_connect_reconnect_btn_with_name">Reconnect: %1$s</string>
++    <string name="moto_connect_reconnect_btn_emulator">⚠ Reconnect: EMULATOR (%1$s)</string>
++    <string name="moto_connect_disconnect_btn">Disconnect</string>
++    <string name="moto_connect_auto_discovery_label">Search for the motorcycle automatically in the background, whenever the app is open</string>
++    <string name="moto_connect_auto_connect_startup_label">Notify when the saved motorcycle is found at app startup (tap to connect)</string>
++    <string name="moto_connect_auto_reconnect_loss_label">Notify to reconnect if the connection is lost (tap to reconnect)</string>
++    <!-- ARVAIR: Android does not allow starting the stream foreground service without
++         a real user tap, so "automatic" connect/reconnect ends with a notification instead
++         of connecting completely silently - tapping it finishes the connection. -->
++    <string name="moto_auto_connect_notification_channel">Motorcycle auto-connect</string>
++    <string name="moto_auto_connect_notification_title">%1$s available – tap to connect</string>
++    <string name="moto_auto_connect_notification_text">Tap to connect to the motorcycle display</string>
++    <string name="moto_connect_force_software_encoder_label">Software video encoding (recommended – faster, smoother display)</string>
++    <string name="moto_connect_debug_emulator_reconnect_label">DEBUG: Reconnect button connects to local emulator (127.0.0.1)</string>
++    <!-- ARVAIR: 3D/2D toggle button on the motorcycle-display control screen -->
++    <string name="car_moto_view_3d">3D view</string>
++    <string name="car_moto_view_2d">2D view</string>
++    <!-- ARVAIR: toast messages on the connect screen -->
++    <string name="moto_toast_log_copied">Log copied to clipboard</string>
++    <string name="moto_toast_log_cleared">Log cleared</string>
++    <string name="moto_toast_not_carbit_qr">Not a Carbit QR code</string>
++    <string name="moto_toast_qr_no_ssid">Couldn\'t read the WiFi SSID from the QR code</string>
++    <string name="moto_toast_no_saved_motor">No saved motorcycle</string>
++    <string name="moto_toast_qr_no_name">Couldn\'t read the device name from the QR code</string>
++    <string name="moto_toast_motor_not_found">Motorcycle not found (WiFi Direct)</string>
++    <string name="moto_toast_connect_failed">Connection failed, try again</string>
++    <string name="moto_toast_permissions_required">Camera and location permission required for WiFi connection!</string>
++    <!-- ARVAIR: %1$s is the saved motorcycle's nickname/name, or a generic fallback -
++         see MotoConnectActivity.getMotorDisplayLabel(). Kept as "Connected: X" rather
++         than a full sentence so it stays grammatical for any user-entered nickname. -->
++    <string name="moto_placeholder_title">Connected: %1$s</string>
++    <!-- ARVAIR: MotoStreamService notification text while the stream is (re)starting -->
++    <string name="moto_stream_connecting">Connecting…</string>
++    <string name="moto_stream_stop_btn">Stop</string>
++    <!-- ARVAIR: QR-scanner overlay -->
++    <string name="moto_qr_camera_label">Camera:</string>
++    <string name="moto_qr_exposure_default">Exposure: 0</string>
++    <string name="moto_qr_exposure_format">Exposure: %1$d</string>
++    <string name="moto_qr_exposure_unsupported">Exposure: not adjustable on this camera</string>
++    <string name="moto_qr_zoom_default">Zoom: 1.0x</string>
++    <string name="moto_qr_zoom_format">Zoom: %1$.1fx</string>
++    <!-- ARVAIR: persistent foreground-service notification, shown only while the app
++         is actually backgrounded (see MotoStreamService) -->
++    <string name="moto_notification_channel_name">Motorcycle display stream</string>
++    <string name="moto_notification_channel_desc">Live map stream to the motorcycle display</string>
++    <string name="moto_notification_title">Motorcycle display</string>
++    <string name="moto_notification_live_stream">Live stream: %1$s</string>
++    <string name="moto_notification_phone_mode">Phone mode (HUD on motorcycle)</string>
++    <string name="moto_notification_connection_lost">Connection lost…</string>
++    <string name="moto_notification_switch_to_phone">Switch to phone</string>
++    <string name="moto_notification_switch_to_car">Switch to motorcycle</string>
++    <!-- ARVAIR: on-motorcycle HUD -->
++    <string name="moto_hud_unit_kmh">km/h</string>
++    <!-- ARVAIR: small speed readout overlaid on the mirrored live map, e.g. "42 km/h" -->
++    <string name="moto_map_overlay_speed">%1$s km/h</string>
+     <!-- Header of settings activity where user defines storage path -->
+     <string name="maps_storage">Save maps to</string>
+     <!-- Detailed description of Maps Storage settings button -->
+@@ -784,6 +876,9 @@
+     <string name="change_map_locale">Map language</string>
+     <!-- OpenStreetMap text on splash screen -->
+     <string name="splash_subtitle">Map data from OpenStreetMap</string>
++    <string name="moto_splash_variant">ARVAIR build</string>
++    <string name="moto_splash_version">version: %1$s</string>
++    <string name="moto_about_build_info">ARVAIR — version: %1$s</string>
+     <!-- Telegram group url for the "?" About page -->
+     <string name="telegram_url">https://t.me/OrganicMapsApp</string>
+     <!-- Instagram account url for the "?" About page -->
+@@ -826,6 +921,11 @@
+     <string name="car_continue_on_the_phone">Continue on the phone</string>
+     <!-- Displayed on the Android Auto or CarPlay screen. Button to display maps on the car screen instead of a phone. Must be no more than 18 symbols! -->
+     <string name="car_continue_in_the_car">To the car screen</string>
++    <!-- ARVAIR: the follow-mode button on the phone placeholder screen shows what it will switch TO, not the current state -->
++    <string name="car_moto_follow_action_follow">Follow</string>
++    <string name="car_moto_follow_action_direction">Direction</string>
++    <string name="car_moto_follow_action_off">Off</string>
++    <string name="car_moto_disconnect">Disconnect</string>
+     <!-- Ask user to grant location permissions -->
+     <string name="aa_location_permissions_request">Organic Maps needs location access. When it\'s safe, check the notification on your phone.</string>
+     <!-- Notification title for permission request from AA. -->
+diff --git a/android/build.gradle b/android/build.gradle
+index ba7c345..104010d 100644
+--- a/android/build.gradle
++++ b/android/build.gradle
+@@ -37,7 +37,14 @@ rootProject.ext {
+     def ver = getVersion()
+     versionCode = ver.V1
+     versionName = ver.V2
+-    appId = 'app.organicmaps'
++    // ARVAIR: SZÁNDÉKOSAN nem "app.organicmaps" (upstream Organic Maps saját, publikus
++    // Play Store-beli azonosítója) - jogi/márkajogi okból elválasztva tőle, még akkor is,
++    // ha technikailag semmi nem kötelezne rá. A Java "namespace" (lásd app/build.gradle)
++    // MARADT app.organicmaps, mert az a teljes upstream forrásfa több ezer fájljának
++    // csomagneve - az applicationId és a namespace Androidon FÜGGETLEN egymástól, ezt
++    // itt szándékosan kihasználjuk: nem kell az upstream Java-kódhoz nyúlni ahhoz, hogy
++    // az app a telefonon/áruházban saját, más azonosítóval fusson.
++    appId = 'app.arvair'
+     CI = System.getenv("CI") != null
+ }
+ 
+diff --git a/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java b/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java
+index df67574..0e1433e 100644
+--- a/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java
++++ b/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java
+@@ -28,7 +28,7 @@ public class FreeDriveScreen extends BaseMapScreen
+   {
+     final NavigationTemplate.Builder builder = new NavigationTemplate.Builder();
+     builder.setMapActionStrip(
+-        UiHelpers.createMapActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
++        UiHelpers.createMapActionStripWithDisconnect(this, getSurfaceRenderer(), getLocationHelper()));
+     builder.setActionStrip(createActionStrip());
+ 
+     return builder.build();
+@@ -45,6 +45,7 @@ public class FreeDriveScreen extends BaseMapScreen
+     final ActionStrip.Builder builder = new ActionStrip.Builder();
+     builder.addAction(finishActionBuilder.build());
+     builder.addAction(UiHelpers.createSettingsAction(this, getSurfaceRenderer()));
++    builder.addAction(UiHelpers.createDisconnectAction(this));
+     return builder.build();
+   }
+ }
+diff --git a/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java b/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java
+index 28475ab..90bd77e 100644
+--- a/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java
++++ b/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java
+@@ -38,7 +38,8 @@ public class MapScreen extends BaseMapScreen
+     SuggestionsHelpers.updateSuggestions(getCarContext());
+ 
+     final MapWithContentTemplate.Builder builder = new MapWithContentTemplate.Builder();
+-    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
++    builder.setMapController(
++        UiHelpers.createMapControllerWithDisconnect(this, getSurfaceRenderer(), getLocationHelper()));
+     builder.setActionStrip(createActionStrip());
+     builder.setContentTemplate(createGridTemplate());
+     return builder.build();
+diff --git a/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java b/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java
+index fcc80cb..69c70c5 100644
+--- a/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java
++++ b/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java
+@@ -85,7 +85,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
+     builder.setBackgroundColor(Colors.NAVIGATION_TEMPLATE_BACKGROUND);
+     builder.setActionStrip(createActionStrip());
+     builder.setMapActionStrip(
+-        UiHelpers.createMapActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
++        UiHelpers.createMapActionStripWithDisconnect(this, getSurfaceRenderer(), getLocationHelper()));
+ 
+     final TravelEstimate destinationTravelEstimate = getDestinationTravelEstimate();
+     if (destinationTravelEstimate != null)
+diff --git a/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java b/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java
+index 28cd406..70f394c 100644
+--- a/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java
++++ b/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java
+@@ -14,6 +14,7 @@ import androidx.car.app.model.Row;
+ import androidx.car.app.navigation.model.MapController;
+ import androidx.core.graphics.drawable.IconCompat;
+ import app.organicmaps.car.R;
++import app.organicmaps.car.screens.ErrorScreen;
+ import app.organicmaps.car.screens.settings.SettingsScreen;
+ import app.organicmaps.sdk.Map;
+ import app.organicmaps.sdk.bookmarks.data.MapObject;
+@@ -57,6 +58,82 @@ public final class UiHelpers
+         .build();
+   }
+ 
++  // Live field-test feedback (2026-07-17, round 2): the disconnect action added as the
++  // 5th element (pan+zoom-in+zoom-out+follow PLUS this as 5th) didn't show up - it seems
++  // this particular surface (the phone's own "Android Auto" placeholder, while the map is
++  // being mirrored to the motorcycle) strictly shows at most 4 elements from the "map
++  // action strip". So we now drop the "pan" button (rarely used on the motorcycle), the
++  // -/+ buttons sit next to each other, and the follow button now SHOWS what it will
++  // switch TO (not the current state) - see createFollowNextStateAction(). That leaves
++  // exactly 4 elements: -, +, follow, disconnect.
++  @NonNull
++  public static ActionStrip createMapActionStripWithDisconnect(@NonNull BaseMapScreen mapScreen,
++                                                                @NonNull Renderer surfaceRenderer,
++                                                                @NonNull LocationHelper locationHelper)
++  {
++    final CarContext context = mapScreen.getCarContext();
++    final CarIcon iconPlus = new CarIcon.Builder(IconCompat.createWithResource(context, R.drawable.ic_plus)).build();
++    final CarIcon iconMinus = new CarIcon.Builder(IconCompat.createWithResource(context, R.drawable.ic_minus)).build();
++
++    final Action zoomOut =
++        new Action.Builder().setIcon(iconMinus).setOnClickListener(surfaceRenderer::onZoomOut).build();
++    final Action zoomIn = new Action.Builder().setIcon(iconPlus).setOnClickListener(surfaceRenderer::onZoomIn).build();
++    final Action follow = createFollowNextStateAction(context, locationHelper);
++    return new ActionStrip.Builder()
++        .addAction(zoomOut)
++        .addAction(zoomIn)
++        .addAction(follow)
++        .addAction(createDisconnectAction(mapScreen))
++        .build();
++  }
++
++  // Unlike createLocationButton(), THIS button shows the icon/label it will switch TO
++  // when pressed (not the current state) - per live field-test feedback (2026-07-17) this
++  // is clearer than the variant showing the current state. The native cycle order is:
++  // NOT_FOLLOW -> FOLLOW -> FOLLOW_AND_ROTATE -> NOT_FOLLOW.
++  @NonNull
++  private static Action createFollowNextStateAction(@NonNull CarContext context, @NonNull LocationHelper locationHelper)
++  {
++    final Action.Builder builder = new Action.Builder();
++    final int locationMode = Map.isEngineCreated() ? LocationState.getMode() : LocationState.NOT_FOLLOW_NO_POSITION;
++    CarColor tintColor = Colors.DEFAULT;
++
++    @DrawableRes int drawableRes;
++    @androidx.annotation.StringRes int titleRes;
++    switch (locationMode)
++    {
++    case LocationState.PENDING_POSITION, LocationState.NOT_FOLLOW_NO_POSITION, LocationState.NOT_FOLLOW ->
++    {
++      drawableRes = R.drawable.ic_follow;
++      titleRes = R.string.moto_car_follow_action_follow;
++    }
++    case LocationState.FOLLOW ->
++    {
++      drawableRes = R.drawable.ic_follow_and_rotate;
++      titleRes = R.string.moto_car_follow_action_direction;
++      tintColor = Colors.LOCATION_TINT;
++    }
++    case LocationState.FOLLOW_AND_ROTATE ->
++    {
++      drawableRes = R.drawable.ic_not_follow;
++      titleRes = R.string.moto_car_follow_action_off;
++      tintColor = Colors.LOCATION_TINT;
++    }
++    default -> throw new IllegalArgumentException("Invalid button mode: " + locationMode);
++    }
++
++    final CarIcon icon =
++        new CarIcon.Builder(IconCompat.createWithResource(context, drawableRes)).setTint(tintColor).build();
++    builder.setIcon(icon);
++    builder.setTitle(context.getString(titleRes));
++    builder.setOnClickListener(() -> {
++      LocationState.nativeSwitchToNextMode();
++      if (!locationHelper.isActive() && LocationUtils.checkFineLocationPermission(context))
++        locationHelper.start();
++    });
++    return builder.build();
++  }
++
+   @NonNull
+   public static MapController createMapController(@NonNull CarContext context, @NonNull Renderer surfaceRenderer,
+                                                   @NonNull LocationHelper locationHelper)
+@@ -66,12 +143,57 @@ public final class UiHelpers
+         .build();
+   }
+ 
++  // Live field-test feedback (2026-07-17, round 3): turned out that MapScreen (not
++  // FreeDriveScreen/NavigationScreen) is the ACTUAL root screen the phone's own
++  // "connection in progress" placeholder shows - I had been editing the wrong screen.
++  // This version belongs on MapScreen.
++  @NonNull
++  public static MapController createMapControllerWithDisconnect(@NonNull BaseMapScreen mapScreen,
++                                                                 @NonNull Renderer surfaceRenderer,
++                                                                 @NonNull LocationHelper locationHelper)
++  {
++    return new MapController.Builder()
++        .setMapActionStrip(createMapActionStripWithDisconnect(mapScreen, surfaceRenderer, locationHelper))
++        .build();
++  }
++
+   @NonNull
+   public static Action createSettingsAction(@NonNull BaseMapScreen mapScreen, @NonNull Renderer surfaceRenderer)
+   {
+     return createSettingsAction(mapScreen, surfaceRenderer, null);
+   }
+ 
++  // Live field-test feedback (2026-07-17): requested that the motorcycle's Android Auto
++  // surface (next to the zoom buttons) also get a disconnect option, but positioned so it
++  // can't be pressed by accident. The map action strip (createMapActionStrip) is already
++  // full (pan/zoom-in/zoom-out/follow = 4 elements - the AndroidX Car App Library doesn't
++  // allow more than that there), so this one goes into the general action strip instead
++  // (createActionStrip() within the Screens, where there's still room) - and rather than
++  // relying on positioning, a separate confirmation screen (Yes/Cancel) guards against
++  // accidental presses, which is more reliable across every screen layout than "put it
++  // somewhere less likely to be touched".
++  @NonNull
++  public static Action createDisconnectAction(@NonNull BaseMapScreen mapScreen)
++  {
++    final CarContext context = mapScreen.getCarContext();
++    final CarIcon iconPower =
++        new CarIcon.Builder(IconCompat.createWithResource(context, R.drawable.ic_power_off)).build();
++
++    return new Action.Builder()
++        .setIcon(iconPower)
++        .setOnClickListener(() -> {
++          final Screen confirmScreen =
++              new ErrorScreen.Builder(context, mapScreen.getOrganicMapsContext())
++                  .setTitle(R.string.moto_car_disconnect_confirm_title)
++                  .setErrorMessage(R.string.moto_car_disconnect_confirm_message)
++                  .setPositiveButton(R.string.moto_car_disconnect_confirm_positive, context::finishCarApp)
++                  .setNegativeButton(R.string.moto_car_disconnect_confirm_negative, null)
++                  .build();
++          mapScreen.getScreenManager().push(confirmScreen);
++        })
++        .build();
++  }
++
+   @NonNull
+   public static Action createSettingsActionForResult(@NonNull BaseMapScreen mapScreen,
+                                                      @NonNull Renderer surfaceRenderer,
+diff --git a/android/libs/car/src/main/res/values-hu/strings.xml b/android/libs/car/src/main/res/values-hu/strings.xml
+index 9900ab3..5a57277 100644
+--- a/android/libs/car/src/main/res/values-hu/strings.xml
++++ b/android/libs/car/src/main/res/values-hu/strings.xml
+@@ -86,6 +86,14 @@
+     <string name="avoid_motorways">Autópályák elkerülése</string>
+     <string name="unable_to_calc_alert_title">Nem lehet kiszámítani az útvonalat</string>
+     <string name="trip_finished">Megérkezett!</string>
++    <string name="moto_car_disconnect_action">Leválasztás</string>
++    <string name="moto_car_disconnect_confirm_title">Leválasztás?</string>
++    <string name="moto_car_disconnect_confirm_message">Ez megszakítja a kapcsolatot a motor kijelzőjével.</string>
++    <string name="moto_car_disconnect_confirm_positive">Igen, leválasztás</string>
++    <string name="moto_car_disconnect_confirm_negative">Mégse</string>
++    <string name="moto_car_follow_action_follow">Követés</string>
++    <string name="moto_car_follow_action_direction">Irány</string>
++    <string name="moto_car_follow_action_off">Ki</string>
+     <!-- Android, title, max 20-22 symbols -->
+     <string name="sort_bookmarks">Könyvjelzők rendezése</string>
+     <!-- Android -->
+diff --git a/android/libs/car/src/main/res/values/strings.xml b/android/libs/car/src/main/res/values/strings.xml
+index 19d9700..90b6556 100644
+--- a/android/libs/car/src/main/res/values/strings.xml
++++ b/android/libs/car/src/main/res/values/strings.xml
+@@ -86,6 +86,16 @@
+     <string name="avoid_motorways">Avoid freeways</string>
+     <string name="unable_to_calc_alert_title">Unable to calculate route</string>
+     <string name="trip_finished">You have arrived!</string>
++    <!-- ARVAIR: action strip icon that ends the car session (disconnects from the motorcycle display) -->
++    <string name="moto_car_disconnect_action">Disconnect</string>
++    <string name="moto_car_disconnect_confirm_title">Disconnect?</string>
++    <string name="moto_car_disconnect_confirm_message">This ends the connection to the motorcycle display.</string>
++    <string name="moto_car_disconnect_confirm_positive">Yes, disconnect</string>
++    <string name="moto_car_disconnect_confirm_negative">Cancel</string>
++    <!-- ARVAIR: the follow-mode action strip button shows what it will switch TO, not the current state -->
++    <string name="moto_car_follow_action_follow">Follow</string>
++    <string name="moto_car_follow_action_direction">Direction</string>
++    <string name="moto_car_follow_action_off">Off</string>
+     <!-- Android, title, max 20-22 symbols -->
+     <string name="sort_bookmarks">Sort bookmarks</string>
+     <!-- Android -->
+diff --git a/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java b/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java
+index 497988f..fbb8e32 100644
+--- a/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java
++++ b/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java
+@@ -121,16 +121,29 @@ abstract class RendererImpl implements Renderer, DefaultLifecycleObserver
+     mIsRunning = false;
+   }
+ 
++  // Live field-test feedback (2026-07-17): on the motorcycle side, about 6 seconds pass
++  // after pressing the zoom button before the map actually zooms in/out. This method itself
++  // (Map.zoomIn()/zoomOut() -> native nativeScalePlus()/nativeScaleMinus()) is an immediate,
++  // synchronous call - if there's a big gap here between the two timestamps (button press
++  // vs. the native call returning), it means the slowness is NOT in this click handler, but
++  // either in the native map's own zoom animation/tile loading, or in the Android Auto
++  // host's (dashboard's) surface-refresh chain.
+   @Override
+   public void onZoomIn()
+   {
++    final long t0 = System.currentTimeMillis();
++    Logger.i(TAG, "onZoomIn(): button pressed, calling Map.zoomIn()");
+     Map.zoomIn();
++    Logger.i(TAG, "onZoomIn(): Map.zoomIn() returned (+" + (System.currentTimeMillis() - t0) + " ms)");
+   }
+ 
+   @Override
+   public void onZoomOut()
+   {
++    final long t0 = System.currentTimeMillis();
++    Logger.i(TAG, "onZoomOut(): button pressed, calling Map.zoomOut()");
+     Map.zoomOut();
++    Logger.i(TAG, "onZoomOut(): Map.zoomOut() returned (+" + (System.currentTimeMillis() - t0) + " ms)");
+   }
+ 
+   @Override
+diff --git a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp
+index 9dd1519..89e4949 100644
+--- a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp
++++ b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp
+@@ -445,6 +445,11 @@ void Framework::Get3dMode(bool & allow3d, bool & allow3dBuildings)
+   m_work.Load3dMode(allow3d, allow3dBuildings);
+ }
+ 
++void Framework::ForcePerspective(bool enable)
++{
++  m_work.ForcePerspective(enable);
++}
++
+ void Framework::SetMapLanguageCode(std::string const & languageCode)
+ {
+   m_work.SetMapLanguageCode(languageCode);
+@@ -1135,6 +1140,18 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativePokeSearchInViewport(JNI
+   frm()->GetSearchAPI().PokeSearchInViewport();
+ }
+ 
++// ARVAIR: for context-dependent (motorcycle display vs. phone) sizing of the my-position
++// arrow - see MotoStreamService onDisplayChangedToCar()/onDisplayChangedToDevice().
++JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetCustomArrow3dScale(JNIEnv * env, jclass, jfloat scale)
++{
++  frm()->SetCustomArrow3dScale(static_cast<float>(scale));
++}
++
++JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeResetCustomArrow3d(JNIEnv * env, jclass)
++{
++  frm()->SetCustomArrow3dScale(std::nullopt);
++}
++
+ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_Framework_nativeGetScreenRectCenter(JNIEnv * env, jclass)
+ {
+   m2::PointD const center = frm()->GetViewportCenter();
+@@ -1527,6 +1544,11 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSet3dMode(JNIEnv * env,
+   g_framework->Set3dMode(allow3d, allow3dBuildings);
+ }
+ 
++JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeForcePerspective(JNIEnv * env, jclass, jboolean enable)
++{
++  g_framework->ForcePerspective(static_cast<bool>(enable));
++}
++
+ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeGet3dMode(JNIEnv * env, jclass, jobject result)
+ {
+   bool enabled;
+diff --git a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp
+index 9ab4298..5900527 100644
+--- a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp
++++ b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp
+@@ -168,6 +168,7 @@ public:
+   void Save3dMode(bool allow3d, bool allow3dBuildings);
+   void Set3dMode(bool allow3d, bool allow3dBuildings);
+   void Get3dMode(bool & allow3d, bool & allow3dBuildings);
++  void ForcePerspective(bool enable);
+ 
+   void SetMapLanguageCode(std::string const & languageCode);
+   std::string GetMapLanguageCode();
+diff --git a/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java b/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java
+index 2ec8866..fa83b3a 100644
+--- a/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java
++++ b/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java
+@@ -79,6 +79,12 @@ public class Framework
+ 
+   public static native void nativePokeSearchInViewport();
+ 
++  // ARVAIR: for context-dependent sizing of the my-position arrow - see
++  // MotoStreamService onDisplayChangedToCar()/onDisplayChangedToDevice().
++  public static native void nativeSetCustomArrow3dScale(float scale);
++
++  public static native void nativeResetCustomArrow3d();
++
+   @Size(2)
+   public static native double[] nativeGetScreenRectCenter();
+ 
+@@ -308,6 +314,11 @@ public class Framework
+   public static native void nativeGet3dMode(Params3dMode result);
+   public static native void nativeSet3dMode(boolean allow3d, boolean allow3dBuildings);
+ 
++  // ARVAIR: Allow3dMode/nativeSet3dMode only tilts the camera DURING navigation - this
++  // forces the tilted view on/off directly, without the routing dependency (see the
++  // comment on Framework::ForcePerspective() in libs/map/framework.hpp).
++  public static native void nativeForcePerspective(boolean enable);
++
+   public static native boolean nativeGetAutoZoomEnabled();
+   public static native void nativeSetAutoZoomEnabled(boolean enabled);
+ 
+diff --git a/android/sdk/src/main/java/app/organicmaps/sdk/Map.java b/android/sdk/src/main/java/app/organicmaps/sdk/Map.java
+index 62cba93..e650a7b 100644
+--- a/android/sdk/src/main/java/app/organicmaps/sdk/Map.java
++++ b/android/sdk/src/main/java/app/organicmaps/sdk/Map.java
+@@ -345,16 +345,19 @@ public final class Map
+ 
+     nativeCleanWidgets();
+     updateBottomWidgetsOffset(context, mBottomWidgetOffsetX, mBottomWidgetOffsetY);
++    // ARVAIR: the WIDGET_SCALE_FPS_LABEL ("V: Scale: X / FPS: Y") widget is intentionally
++    // NOT built here - confirmed via live field testing (2026-07-13) that this widget shows
++    // up INDEPENDENTLY of the native ScaleFpsHelper::IsVisible() as soon as it's set up at
++    // all (the native handle unconditionally calls SetIsVisible(true) in its constructor;
++    // the helper flag only gates refreshing the text CONTENT, not the widget's visibility)
++    // - so disabling the ShowDebugInfo persistence in framework.cpp alone wasn't enough,
++    // building it has to be prevented right here, at the source.
+     if (mDisplayType == DisplayType.Device)
+     {
+-      nativeSetupWidget(WIDGET_SCALE_FPS_LABEL, Utils.dimen(context, R.dimen.margin_base),
+-                        Utils.dimen(context, R.dimen.margin_base) * 2, ANCHOR_LEFT_TOP);
+       updateCompassOffset(context, mCurrentCompassOffsetX, mCurrentCompassOffsetY, false);
+     }
+     else
+     {
+-      nativeSetupWidget(WIDGET_SCALE_FPS_LABEL, (float) mWidth / 2 + Utils.dimen(context, R.dimen.margin_base) * 2,
+-                        Utils.dimen(context, R.dimen.margin_base), ANCHOR_LEFT_TOP);
+       updateCompassOffset(context, mWidth, mCurrentCompassOffsetY, true);
+     }
+   }
+diff --git a/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java b/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java
+index a322b53..a92a8f7 100644
+--- a/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java
++++ b/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java
+@@ -111,6 +111,14 @@ public final class OrganicMaps implements DefaultLifecycleObserver
+     OsmOAuth.init(mPreferences);
+     SharedPropertiesUtils.init(mPreferences);
+     LogsManager.INSTANCE.initFileLogging(mContext, mPreferences);
++    // Live field-test feedback (2026-07-17): there was no file-saved log at all for the
++    // motorcycle Android Auto screen's zoom buttons, so without USB access (on the road)
++    // there was no way to check afterwards what happened on a button press - see
++    // RendererImpl.onZoomIn()/onZoomOut(). In debug builds we automatically turn on file
++    // logging (no need to separately find/tick the Settings "Save log" switch), so this is
++    // always available for the next test.
++    if (BuildConfig.DEBUG && !LogsManager.INSTANCE.isFileLoggingEnabled())
++      LogsManager.INSTANCE.setFileLoggingEnabled(true);
+ 
+     Android7RootCertificateWorkaround.initializeIfNeeded(mContext);
+ 
+@@ -141,6 +149,21 @@ public final class OrganicMaps implements DefaultLifecycleObserver
+     return mFrameworkInitialized && mPlatformInitialized;
+   }
+ 
++  // ARVAIR: while the motorcycle-display stream is actively running (MotoStreamService),
++  // the native engine must not be sent to the "background" just because no Activity
++  // happens to be in the foreground - confirmed via live field testing (2026-07-12): without
++  // this, ProcessLifecycleOwner's onStop() (which watches the WHOLE app's foreground/
++  // background state, not individual services) also paused rendering/GPS/navigation
++  // towards the motorcycle, because there's only one, shared native Framework. The setter
++  // is called from the app module (MotoStreamService) so the sdk module doesn't need to
++  // know about the arvair package.
++  private static volatile boolean sKeepActiveInBackground = false;
++
++  public static void setKeepActiveInBackground(boolean keep)
++  {
++    sKeepActiveInBackground = keep;
++  }
++
+   @Override
+   public void onStart(@NonNull LifecycleOwner owner)
+   {
+@@ -150,7 +173,8 @@ public final class OrganicMaps implements DefaultLifecycleObserver
+   @Override
+   public void onStop(@NonNull LifecycleOwner owner)
+   {
+-    nativeOnTransit(false);
++    if (!sKeepActiveInBackground)
++      nativeOnTransit(false);
+   }
+ 
+   @NonNull
+diff --git a/android/sdk/src/main/res/values/dimens.xml b/android/sdk/src/main/res/values/dimens.xml
+index f07683b..de50ad7 100644
+--- a/android/sdk/src/main/res/values/dimens.xml
++++ b/android/sdk/src/main/res/values/dimens.xml
+@@ -8,5 +8,8 @@
+   <dimen name="margin_compass">24dp</dimen>
+   <dimen name="margin_compass_top">26dp</dimen>
+   <dimen name="margin_ruler">10dp</dimen>
+-  <dimen name="ruler_additional_offset">8dp</dimen>
++  <!-- ARVAIR: the scale ruler and the copyright label are now ALWAYS visible at the
++       same time (they used to mutually exclude each other), so this needs to provide
++       enough vertical space between them so they don't overlap. -->
++  <dimen name="ruler_additional_offset">32dp</dimen>
+ </resources>
+diff --git a/libs/drape_frontend/drape_engine.cpp b/libs/drape_frontend/drape_engine.cpp
+index 0df6b8a..b04a03c 100644
+--- a/libs/drape_frontend/drape_engine.cpp
++++ b/libs/drape_frontend/drape_engine.cpp
+@@ -671,6 +671,12 @@ void DrapeEngine::EnablePerspective()
+                                   MessagePriority::Normal);
+ }
+ 
++void DrapeEngine::DisablePerspective()
++{
++  m_threadCommutator->PostMessage(ThreadsCommutator::RenderThread, make_unique_dp<DisablePerspectiveMessage>(),
++                                  MessagePriority::Normal);
++}
++
+ void DrapeEngine::UpdateGpsTrackPoints(std::vector<df::GpsTrackPoint> && toAdd, std::vector<uint32_t> && toRemove)
+ {
+   m_threadCommutator->PostMessage(ThreadsCommutator::RenderThread,
+diff --git a/libs/drape_frontend/drape_engine.hpp b/libs/drape_frontend/drape_engine.hpp
+index dffd16c..3bd1ce9 100644
+--- a/libs/drape_frontend/drape_engine.hpp
++++ b/libs/drape_frontend/drape_engine.hpp
+@@ -194,6 +194,7 @@ public:
+ 
+   void Allow3dMode(bool allowPerspectiveInNavigation, bool allow3dBuildings);
+   void EnablePerspective();
++  void DisablePerspective();
+ 
+   void UpdateGpsTrackPoints(std::vector<df::GpsTrackPoint> && toAdd, std::vector<uint32_t> && toRemove);
+   void ClearGpsTrackPoints();
+diff --git a/libs/drape_frontend/frontend_renderer.cpp b/libs/drape_frontend/frontend_renderer.cpp
+index 98fb905..27eb8cc 100644
+--- a/libs/drape_frontend/frontend_renderer.cpp
++++ b/libs/drape_frontend/frontend_renderer.cpp
+@@ -689,6 +689,14 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
+     break;
+   }
+ 
++  // ARVAIR: the disabling counterpart to EnablePerspective - the existing
++  // DisablePerspective() method used to only run internally, on routing shutdown.
++  case Message::Type::DisablePerspective:
++  {
++    DisablePerspective();
++    break;
++  }
++
+   case Message::Type::Allow3dMode:
+   {
+     ref_ptr<Allow3dModeMessage> const msg = message;
+diff --git a/libs/drape_frontend/gui/ruler_helper.cpp b/libs/drape_frontend/gui/ruler_helper.cpp
+index b6139d9..79125d1 100644
+--- a/libs/drape_frontend/gui/ruler_helper.cpp
++++ b/libs/drape_frontend/gui/ruler_helper.cpp
+@@ -100,10 +100,12 @@ void RulerHelper::Update(ScreenBase const & screen)
+ }
+ 
+ // static
+-bool RulerHelper::IsVisible(ScreenBase const & screen)
++bool RulerHelper::IsVisible(ScreenBase const & /*screen*/)
+ {
+-  DrapeGui & gui = DrapeGui::Instance();
+-  return !gui.IsCopyrightActive() && df::GetDrawTileScale(screen) >= kVisibleRulerBottomScale;
++  // ARVAIR: the scale ruler should ALWAYS be visible, both on the phone and on the
++  // motorcycle display, regardless of zoom level or the copyright-label state -
++  // continuously useful info for motorcycle navigation, not just at certain zoom levels.
++  return true;
+ }
+ 
+ void RulerHelper::Invalidate()
+diff --git a/libs/drape_frontend/message.cpp b/libs/drape_frontend/message.cpp
+index 6c85efc..118cd29 100644
+--- a/libs/drape_frontend/message.cpp
++++ b/libs/drape_frontend/message.cpp
+@@ -60,6 +60,7 @@ std::string_view DebugPrint(Message::Type msgType)
+   case Message::Type::Allow3dBuildings: return "Allow3dBuildings";
+   case Message::Type::SetMapLangIndex: return "SetMapLangIndex";
+   case Message::Type::EnablePerspective: return "EnablePerspective";
++  case Message::Type::DisablePerspective: return "DisablePerspective";
+   case Message::Type::FlushCirclesPack: return "FlushCirclesPack";
+   case Message::Type::CacheCirclesPack: return "CacheCirclesPack";
+   case Message::Type::UpdateGpsTrackPoints: return "UpdateGpsTrackPoints";
+diff --git a/libs/drape_frontend/message.hpp b/libs/drape_frontend/message.hpp
+index 467b75b..a47f350 100644
+--- a/libs/drape_frontend/message.hpp
++++ b/libs/drape_frontend/message.hpp
+@@ -61,6 +61,7 @@ public:
+     Allow3dBuildings,
+     SetMapLangIndex,
+     EnablePerspective,
++    DisablePerspective,
+     FlushCirclesPack,
+     CacheCirclesPack,
+     UpdateGpsTrackPoints,
+diff --git a/libs/drape_frontend/message_subclasses.hpp b/libs/drape_frontend/message_subclasses.hpp
+index a01b8e0..78e3995 100644
+--- a/libs/drape_frontend/message_subclasses.hpp
++++ b/libs/drape_frontend/message_subclasses.hpp
+@@ -927,6 +927,14 @@ public:
+   Type GetType() const override { return Type::EnablePerspective; }
+ };
+ 
++class DisablePerspectiveMessage : public Message
++{
++public:
++  DisablePerspectiveMessage() = default;
++
++  Type GetType() const override { return Type::DisablePerspective; }
++};
++
+ class CacheCirclesPackMessage : public Message
+ {
+ public:
+diff --git a/libs/kml/serdes_gpx.cpp b/libs/kml/serdes_gpx.cpp
+index 1f5a89c..56c30a7 100644
+--- a/libs/kml/serdes_gpx.cpp
++++ b/libs/kml/serdes_gpx.cpp
+@@ -247,8 +247,8 @@ void GpxParser::Pop(std::string_view tag)
+     {
+       m_line.emplace_back(p, m_altitude);
+ 
+-      if (!m_timestamps.empty() && m_timestamp != base::INVALID_TIME_STAMP)
+-        ASSERT_LESS_OR_EQUAL(m_timestamps.back(), m_timestamp, ());
++      if (!m_timestamps.empty() && m_timestamp != base::INVALID_TIME_STAMP && m_timestamps.back() > m_timestamp)
++        LOG(LWARNING, ("Out-of-order gpx timestamp:", m_timestamps.back(), ">", m_timestamp));
+       m_timestamps.emplace_back(m_timestamp);
+     }
+ 
+diff --git a/libs/map/framework.cpp b/libs/map/framework.cpp
+index d8726a0..0c7efca 100644
+--- a/libs/map/framework.cpp
++++ b/libs/map/framework.cpp
+@@ -23,6 +23,7 @@
+ #include "storage/storage_helpers.hpp"
+ 
+ #include "drape_frontend/color_constants.hpp"
++#include "drape_frontend/drape_engine_params.hpp"
+ #include "drape_frontend/gps_track_point.hpp"
+ #include "drape_frontend/relations_draw_info.hpp"
+ #include "drape_frontend/tile_key.hpp"
+@@ -245,6 +246,32 @@ void Framework::OnCompassUpdate(CompassInfo const & info)
+     m_drapeEngine->SetCompassInfo(rInfo);
+ }
+ 
++// ARVAIR: for context-dependent sizing of our own (vehicle-display) my-position arrow -
++// see MotoStreamService onDisplayChangedToCar()/onDisplayChangedToDevice(). std::nullopt
++// resets to the default size (per the native kArrowSize constant). meshScale is only a
++// MULTIPLIER on the default size, it doesn't replace it.
++void Framework::SetCustomArrow3dScale(std::optional<float> scale)
++{
++  if (m_drapeEngine == nullptr)
++    return;
++
++  if (!scale.has_value())
++  {
++    m_drapeEngine->SetCustomArrow3d(std::nullopt);
++    return;
++  }
++
++  df::Arrow3dCustomDecl decl;
++  decl.m_arrowMeshPath = "arrow.obj";
++  decl.m_shadowMeshPath = "arrow_shadow.obj";
++  decl.m_loadFromDefaultResourceFolder = true;
++  decl.m_flipTexCoordV = true;
++  decl.m_enableShadow = true;
++  decl.m_enableOutline = true;
++  decl.m_scale = m3::PointF(*scale, *scale, *scale);
++  m_drapeEngine->SetCustomArrow3d(std::move(decl));
++}
++
+ void Framework::SwitchMyPositionNextMode()
+ {
+   if (m_drapeEngine != nullptr)
+@@ -1789,11 +1816,10 @@ void Framework::CreateDrapeEngine(ref_ptr<dp::GraphicsContextFactory> contextFac
+   auto const transitSchemeEnabled = LoadTransitSchemeEnabled();
+   m_transitManager.EnableTransitSchemeMode(transitSchemeEnabled);
+ 
+-  // Show debug info if it's enabled in the config.
+-  bool showDebugInfo = false;
+-  UNUSED_VALUE(settings::Get(kShowDebugInfo, showDebugInfo));
+-  if (showDebugInfo)
+-    m_drapeEngine->ShowDebugInfo(showDebugInfo);
++  // ARVAIR: the "V: Scale/FPS" debug overlay is intentionally always OFF in this build,
++  // at the code level - the earlier approach, which only changed the saved setting
++  // (a hidden "?no-debug-info" search command), proved unreliable, the label kept
++  // coming back.
+ 
+   benchmark::RunGraphicsBenchmark(this);
+ }
+@@ -2896,6 +2922,17 @@ void Framework::Load3dMode(bool & allow3d, bool & allow3dBuildings)
+     allow3dBuildings = true;
+ }
+ 
++void Framework::ForcePerspective(bool enable)
++{
++  if (m_drapeEngine == nullptr)
++    return;
++
++  if (enable)
++    m_drapeEngine->EnablePerspective();
++  else
++    m_drapeEngine->DisablePerspective();
++}
++
+ bool Framework::LoadLargeFontsSize()
+ {
+   bool isLargeSize = false;
+diff --git a/libs/map/framework.hpp b/libs/map/framework.hpp
+index 8c494e0..9ea3569 100644
+--- a/libs/map/framework.hpp
++++ b/libs/map/framework.hpp
+@@ -390,6 +390,8 @@ public:
+   void OnLocationUpdate(location::GpsInfo const & info);
+   void OnCompassUpdate(location::CompassInfo const & info);
+   void SwitchMyPositionNextMode();
++  // ARVAIR: see the comment in framework.cpp.
++  void SetCustomArrow3dScale(std::optional<float> scale);
+   /// Should be set before Drape initialization. Guarantees that fn is called in main thread context.
+   void SetMyPositionModeListener(location::TMyPositionModeChanged && fn);
+ 
+@@ -699,6 +701,14 @@ public:
+   static void Save3dMode(bool allow3d, bool allow3dBuildings);
+   static void Load3dMode(bool & allow3d, bool & allow3dBuildings);
+ 
++  // ARVAIR: Allow3dMode() only allows the camera to auto-tilt DURING navigation -
++  // confirmed via live field testing that it has no effect at all without an active
++  // route being followed (e.g. off-road motorcycle riding following a GPX track, with
++  // no native "route", where the tilted view would still be wanted). This calls the
++  // DrapeEngine's EnablePerspective()/DisablePerspective() directly, bypassing the
++  // routing dependency.
++  void ForcePerspective(bool enable);
++
+ private:
+   void ApplyMapLanguageCode(std::string const & langCode);
+ 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- ARVAIR: teljesen ÚJ fájl (a debug build-típus app modulon belüli forráskészlete
+         korábban egyáltalán nem tartalmazott res/values-t, csak egy AndroidManifest.xml
+         felülbírálást). Ugyanaz az elv, mint a main/values/strings.xml app_name
+         megjegyzésében: az app modul saját erőforrásai (itt: a debug build-típusé)
+         felülírják a libs/branding modul debug-specifikus "Debug Organic Maps" értékét
+         is - a branding modul fájljaihoz így sem kellett hozzányúlni. A megkülönböztető
+         "(debug)" toldat azért fontos, mert ezen a telefonon a valódi, Play Store-os
+         Organic Maps ÉS ez a debug build egyszerre van telepítve - a feliratnak látványosan
+         külön kell válnia tőle. -->
+    <string name="app_name" translatable="false">ARVAIR (debug)</string>
+
+</resources>
