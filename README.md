@@ -43,6 +43,18 @@ Personal project, works reliably on the author's own hardware (Motorola Edge
 60 Pro phone + RIEJU Aventura Rally 307 dashboard). Not tested on other
 phone/dashboard combinations — issues and pull requests welcome.
 
+## Screenshots
+
+<p>
+  <img src="screenshots/01-map-menu-button.png" alt="Main map screen, with the menu button highlighted" width="260">
+  <img src="screenshots/02-main-menu.png" alt="Main menu, with the ARVAIR entry highlighted" width="260">
+  <img src="screenshots/03-connect-screen.png" alt="ARVAIR connect/settings screen" width="260">
+</p>
+
+Open the app's main menu (bottom right on the map screen) and tap **ARVAIR –
+Connect to motorcycle display** to get to the pairing/connection screen shown
+above (sensitive connection details blurred out).
+
 ## Features on top of upstream Organic Maps
 
 - WiFi Direct pairing with the dashboard via QR code scan, with automatic
@@ -51,8 +63,6 @@ phone/dashboard combinations — issues and pull requests welcome.
   auto-selected per device).
 - A small on-dashboard HUD (speed, altitude, turn-by-turn arrow/distance)
   shown while the map isn't the active view.
-- An on-dashboard HUD clock, color-matched to the real hardware's own
-  instrument panel.
 - A 2D/3D perspective toggle for the dashboard's map view, independent of
   whether an actual turn-by-turn route is active (useful when following a
   loaded GPX track visually, e.g. off-road, without a calculated route).
