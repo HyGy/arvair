@@ -89,6 +89,7 @@ git clone https://github.com/organicmaps/organicmaps.git
 cd organicmaps
 git checkout ed44657d4ac44f16ab350535f302291b5ac72b3a
 git submodule update --init --recursive
+./configure.sh   # bootstraps 3party/boost headers — the native build fails without this
 
 # 2. Apply this repo's overlay on top:
 git apply /path/to/arvair/modified-files.patch
