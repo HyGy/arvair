@@ -229,6 +229,43 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"/>
 
+        <!-- In-app updates (see ArvairUpdater): Codeberg first, GitHub as fallback. -->
+        <TextView
+            android:id="@+id/updateVersionLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:textSize="12sp"
+            android:textColor="#CCCCCC"/>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="6dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/arvair_update_auto_label"
+                android:textSize="12sp"
+                android:textColor="#CCCCCC"/>
+
+            <Switch
+                android:id="@+id/autoUpdateSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"/>
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/checkUpdateButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/arvair_update_check_now"/>
+
         <!-- Developer tool: makes the "Reconnect" button connect to the local
              motorcycle emulator (127.0.0.1) instead of a real WiFi Direct motorcycle -
              see MotoDebugBridge.java and the project's motor-emulator/ folder. ONLY

@@ -258,6 +258,7 @@ public class MotoConnectActivity extends AppCompatActivity
             prefs().edit().putBoolean(KEY_FORCE_SOFTWARE_ENCODER, checked).apply());
 
         setupDisplaySettings();
+        setupUpdateSettings();
 
         // Live field-test feedback (2026-07-18): developer testing with the local
         // motorcycle emulator (see the RIEJU Aventura Rally 307 working directory,
@@ -1104,6 +1105,16 @@ public class MotoConnectActivity extends AppCompatActivity
             steps.length - 1, cur,
             p -> getString(app.organicmaps.R.string.moto_connect_text_scale_label, steps[p]),
             p -> MotoDisplaySettings.setTextScalePct(this, steps[p]));
+    }
+
+    private void setupUpdateSettings() {
+        TextView versionLabel = findViewById(app.organicmaps.R.id.updateVersionLabel);
+        versionLabel.setText(getString(app.organicmaps.R.string.arvair_update_installed_version,
+            ArvairUpdater.installedVersion()));
+        android.widget.Switch autoUpdate = findViewById(app.organicmaps.R.id.autoUpdateSwitch);
+        autoUpdate.setChecked(ArvairUpdater.isAutoCheckEnabled(this));
+        autoUpdate.setOnCheckedChangeListener((btn, checked) -> ArvairUpdater.setAutoCheckEnabled(this, checked));
+        findViewById(app.organicmaps.R.id.checkUpdateButton).setOnClickListener(v -> ArvairUpdater.checkNow(this));
     }
 
     private void setupSeek(int seekId, int labelId, int max, int progress,

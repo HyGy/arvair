@@ -29,6 +29,11 @@ public final class MotoDebugBridge {
     private static final String TAG = "MotoDebugBridge";
     private static final String ACTION_DEBUG_CONNECT = "app.organicmaps.arvair.DEBUG_CONNECT";
     private static final String EXTRA_IP = "ip";
+    // Update-check test source for debug builds, e.g. via "adb reverse tcp:8765 tcp:8765":
+    //   adb shell am broadcast -a app.organicmaps.arvair.DEBUG_UPDATE_URL \
+    //       --es url http://127.0.0.1:8765/update.json   (without --es url = off)
+    private static final String ACTION_DEBUG_UPDATE_URL = "app.organicmaps.arvair.DEBUG_UPDATE_URL";
+    private static final String EXTRA_URL = "url";
 
     private MotoDebugBridge() { }
 
@@ -52,6 +57,18 @@ public final class MotoDebugBridge {
 
         IntentFilter filter = new IntentFilter(ACTION_DEBUG_CONNECT);
         ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_EXPORTED);
+
+        BroadcastReceiver updateUrlReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                String url = intent.getStringExtra(EXTRA_URL);
+                ArvairUpdater.setDebugManifestUrl(appContext, url);
+                Log.i(TAG, "DEBUG_UPDATE_URL: " + (url == null || url.isEmpty() ? "(cleared)" : url));
+                AppLog.add("=== DEBUG_UPDATE_URL: " + (url == null || url.isEmpty() ? "(cleared)" : url) + " ===");
+            }
+        };
+        ContextCompat.registerReceiver(appContext, updateUrlReceiver,
+            new IntentFilter(ACTION_DEBUG_UPDATE_URL), ContextCompat.RECEIVER_EXPORTED);
         Log.i(TAG, "Debug bridge active (debug builds only) - broadcast: " + ACTION_DEBUG_CONNECT);
     }
 }

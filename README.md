@@ -74,6 +74,10 @@ above (sensitive connection details blurred out).
   HUD texts — without changing the phone's own map.
 - The upstream Organic Maps version the build is based on is shown on the
   About screen and written to the connection log.
+- Built-in update check (once a day, never while streaming, can be switched
+  off): reads `update.json` from this repo on Codeberg, falling back to the
+  GitHub mirror, verifies the APK's SHA-256 and signing certificate, then
+  installs it. Releases are prepared with `tools/make-update-json.sh`.
 
 ## This repository's contents
 

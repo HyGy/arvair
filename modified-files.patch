@@ -1,5 +1,5 @@
 diff --git a/android/app/build.gradle b/android/app/build.gradle
-index 2e483229..e957b02a 100644
+index 2e483229..3e96c3c1 100644
 --- a/android/app/build.gradle
 +++ b/android/app/build.gradle
 @@ -72,6 +72,21 @@ android {
@@ -34,7 +34,7 @@ index 2e483229..e957b02a 100644
    // Test Dependencies
    testImplementation libs.androidx.junit
    testImplementation libs.mockito.core
-@@ -292,6 +310,12 @@ def allowedPermissions = [
+@@ -292,6 +310,15 @@ def allowedPermissions = [
      "name='android.permission.POST_NOTIFICATIONS'",
      // wake lock
      "name='android.permission.WAKE_LOCK'",
@@ -44,10 +44,13 @@ index 2e483229..e957b02a 100644
 +    "name='android.permission.CHANGE_NETWORK_STATE'",
 +    "name='android.permission.NEARBY_WIFI_DEVICES' usesPermissionFlags='neverForLocation'",
 +    "name='android.permission.CAMERA'",
++    // ARVAIR: beépített frissítés (ArvairUpdater)
++    "name='android.permission.REQUEST_INSTALL_PACKAGES'",
++    "name='android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION'",
      // Android Auto
      "name='androidx.car.app.NAVIGATION_TEMPLATES'",
      "name='androidx.car.app.ACCESS_SURFACE'",
-@@ -302,11 +326,13 @@ def allowedPermissions = [
+@@ -302,11 +329,13 @@ def allowedPermissions = [
      "name='android.permission.RECEIVE_BOOT_COMPLETED'",
      // comes from androidx.core:core:1.17.0
      // Regex to allow it for the following app packages:
@@ -93,7 +96,7 @@ index 60d15e75..1c99bc1c 100644
 +  </application>
  </manifest>
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index 55bf9eed..78a8a5f5 100644
+index 55bf9eed..94a9821f 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
 @@ -28,6 +28,16 @@
@@ -113,7 +116,17 @@ index 55bf9eed..78a8a5f5 100644
    <!--
      https://developer.android.com/reference/androidx/core/app/JobIntentService:
      When running on Android O, the JobScheduler will take care of wake locks
-@@ -432,6 +442,32 @@
+@@ -47,6 +57,9 @@
+     Services (FGS)) notifications from an app.
+   //-->
+   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
++  <!-- ARVAIR: in-app self-update (see app.organicmaps.arvair.ArvairUpdater). -->
++  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
++  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
+ 
+   <queries>
+     <intent>
+@@ -432,6 +445,36 @@
          android:screenOrientation="fullUser"
          android:windowSoftInputMode="stateAlwaysHidden|adjustResize"/>
  
@@ -130,6 +143,10 @@ index 55bf9eed..78a8a5f5 100644
 +        android:stateNotNeeded="true"
 +        android:theme="@style/Theme.AppCompat.NoActionBar"
 +        android:windowSoftInputMode="stateAlwaysHidden"
++        android:exported="false"/>
++
++    <receiver
++        android:name="app.organicmaps.arvair.ArvairUpdater$InstallReceiver"
 +        android:exported="false"/>
 +
 +    <service
@@ -353,7 +370,7 @@ index bf1651c0..4a8cb955 100644
  
    @Override
 diff --git a/android/app/src/main/java/app/organicmaps/MwmActivity.java b/android/app/src/main/java/app/organicmaps/MwmActivity.java
-index 7b41a101..af4f9942 100644
+index 7b41a101..43e73ac3 100644
 --- a/android/app/src/main/java/app/organicmaps/MwmActivity.java
 +++ b/android/app/src/main/java/app/organicmaps/MwmActivity.java
 @@ -60,7 +60,6 @@ import app.organicmaps.downloader.OnmapDownloader;
@@ -434,7 +451,16 @@ index 7b41a101..af4f9942 100644
      case trackRecordingStatus -> toggleTrackRecordingPP();
      }
    }
-@@ -1074,12 +1097,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -1008,6 +1031,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
+   protected void onResume()
+   {
+     super.onResume();
++    // ARVAIR: at most once a day, never while streaming to the dashboard.
++    app.organicmaps.arvair.ArvairUpdater.maybeAutoCheck(this);
+     ThemeSwitcher.INSTANCE.synchronizeApplicationTheme();
+     ThemeSwitcher.INSTANCE.synchronizeMapStyle(this, mMapController.isRenderingActive());
+     makeNavigationBarTransparentInLightMode();
+@@ -1074,12 +1099,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
      LocationState.nativeSetListener(this);
      MwmApplication.from(this).getLocationHelper().addListener(this);
      Utils.keepScreenOn(Config.isKeepScreenOnEnabled() || RoutingController.get().isNavigating(), getWindow());
@@ -450,7 +476,7 @@ index 7b41a101..af4f9942 100644
  
      Framework.nativeRemovePlacePageActivationListener(this);
      BookmarkManager.INSTANCE.removeLoadingListener(this);
-@@ -2006,11 +2032,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -2006,11 +2034,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
      showDownloader(false);
    }
  
@@ -462,7 +488,7 @@ index 7b41a101..af4f9942 100644
  
    public void onSettingsOptionSelected()
    {
-@@ -2019,6 +2040,32 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -2019,6 +2042,32 @@ public class MwmActivity extends BaseMwmFragmentActivity
      startActivity(intent);
    }
  
@@ -495,7 +521,7 @@ index 7b41a101..af4f9942 100644
    private void openVoiceInstructionsSettings()
    {
      SettingsActivity.startForVoiceInstructions(this);
-@@ -2124,9 +2171,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -2124,9 +2173,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                          this::onAddPlaceOptionSelected));
        items.add(new MenuBottomSheetItem(R.string.download_maps, R.drawable.ic_download, getDownloadMapsCounter(),
                                          this::onDownloadMapsOptionSelected));
@@ -973,7 +999,7 @@ index ad3fac1b..5a00df37 100644
    <androidx.constraintlayout.widget.ConstraintLayout
      android:id="@+id/map_buttons_inner_right"
 diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml
-index c1e20425..32f4cab8 100644
+index c1e20425..c79283d5 100644
 --- a/android/app/src/main/res/values-de/strings.xml
 +++ b/android/app/src/main/res/values-de/strings.xml
 @@ -914,6 +914,77 @@
@@ -1054,7 +1080,7 @@ index c1e20425..32f4cab8 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Auf der Karte auswählen</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -951,4 +1022,9 @@
+@@ -951,4 +1022,30 @@
      <string name="transit_type_train">Zug</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Straßenbahn</string>
@@ -1063,9 +1089,30 @@ index c1e20425..32f4cab8 100644
 +    <string name="moto_connect_zoom_overview_label">Zoomstufe der Übersicht-Taste: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Zoomstufe der Navigation-Taste: %1$d</string>
 +    <string name="moto_connect_text_scale_label">Schriftgröße auf dem Motorrad-Display: %1$d%% (Kartenbeschriftungen + HUD, ab der nächsten Verbindung)</string>
++    <!-- ARVAIR in-app update (ArvairUpdater) -->
++    <string name="arvair_update_auto_label">Automatisch nach neuen Versionen suchen (einmal täglich)</string>
++    <string name="arvair_update_check_now">Jetzt nach Updates suchen</string>
++    <string name="arvair_update_installed_version">Installierte Version: %1$s</string>
++    <string name="arvair_update_checking">Suche nach Updates…</string>
++    <string name="arvair_update_up_to_date">Du hast die neueste Version (%1$s).</string>
++    <string name="arvair_update_check_failed">Der Update-Server ist nicht erreichbar (Codeberg, GitHub). Bitte später erneut versuchen.</string>
++    <string name="arvair_update_not_supported">In diesem Build ist die Update-Suche nicht verfügbar.</string>
++    <string name="arvair_update_available_title">Neue ARVAIR-Version: %1$s</string>
++    <string name="arvair_update_available_message">Installiert: %1$s\nGröße: %2$s\n\n%3$s</string>
++    <string name="arvair_update_download_install">Herunterladen und installieren</string>
++    <string name="arvair_update_later">Später</string>
++    <string name="arvair_update_skip">Diese Version überspringen</string>
++    <string name="arvair_update_metered_title">Mobile Daten</string>
++    <string name="arvair_update_metered_message">Du bist nicht im WLAN. Trotzdem herunterladen (%1$s)?</string>
++    <string name="arvair_update_metered_confirm">Herunterladen</string>
++    <string name="arvair_update_downloading">Update wird heruntergeladen…</string>
++    <string name="arvair_update_download_failed">Der Download ist fehlgeschlagen. Bitte später erneut versuchen.</string>
++    <string name="arvair_update_verify_failed">Die heruntergeladene Datei ist keine echte ARVAIR-Version und wird nicht installiert.</string>
++    <string name="arvair_update_installing">Installation läuft. ARVAIR wird dabei geschlossen, danach bitte neu öffnen.</string>
++    <string name="arvair_update_install_failed">Die Installation ist fehlgeschlagen: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values-es/strings.xml b/android/app/src/main/res/values-es/strings.xml
-index 9bf7ba42..b0c3e9a2 100644
+index 9bf7ba42..e0a471a7 100644
 --- a/android/app/src/main/res/values-es/strings.xml
 +++ b/android/app/src/main/res/values-es/strings.xml
 @@ -921,6 +921,77 @@
@@ -1146,7 +1193,7 @@ index 9bf7ba42..b0c3e9a2 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Seleccionar en el mapa</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -958,4 +1029,9 @@
+@@ -958,4 +1029,30 @@
      <string name="transit_type_train">Tren</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Tranvía</string>
@@ -1155,9 +1202,30 @@ index 9bf7ba42..b0c3e9a2 100644
 +    <string name="moto_connect_zoom_overview_label">Nivel de zoom del botón Vista general: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Nivel de zoom del botón Navegación: %1$d</string>
 +    <string name="moto_connect_text_scale_label">Tamaño de texto en la pantalla de la moto: %1$d%% (etiquetas del mapa + HUD, desde la próxima conexión)</string>
++    <!-- ARVAIR in-app update (ArvairUpdater) -->
++    <string name="arvair_update_auto_label">Buscar nuevas versiones automáticamente (una vez al día)</string>
++    <string name="arvair_update_check_now">Buscar actualizaciones ahora</string>
++    <string name="arvair_update_installed_version">Versión instalada: %1$s</string>
++    <string name="arvair_update_checking">Buscando actualizaciones…</string>
++    <string name="arvair_update_up_to_date">Tienes la última versión (%1$s).</string>
++    <string name="arvair_update_check_failed">El servidor de actualizaciones no está disponible (Codeberg, GitHub). Inténtalo más tarde.</string>
++    <string name="arvair_update_not_supported">La búsqueda de actualizaciones no está disponible en esta versión.</string>
++    <string name="arvair_update_available_title">Nueva versión de ARVAIR: %1$s</string>
++    <string name="arvair_update_available_message">Instalada: %1$s\nTamaño: %2$s\n\n%3$s</string>
++    <string name="arvair_update_download_install">Descargar e instalar</string>
++    <string name="arvair_update_later">Más tarde</string>
++    <string name="arvair_update_skip">Omitir esta versión</string>
++    <string name="arvair_update_metered_title">Datos móviles</string>
++    <string name="arvair_update_metered_message">No estás conectado a WiFi. ¿Descargar de todos modos (%1$s)?</string>
++    <string name="arvair_update_metered_confirm">Descargar</string>
++    <string name="arvair_update_downloading">Descargando actualización…</string>
++    <string name="arvair_update_download_failed">La descarga ha fallado. Inténtalo más tarde.</string>
++    <string name="arvair_update_verify_failed">El archivo descargado no es una versión auténtica de ARVAIR, no se instalará.</string>
++    <string name="arvair_update_installing">Instalando. ARVAIR se cerrará mientras tanto; luego vuelve a abrirlo.</string>
++    <string name="arvair_update_install_failed">La instalación ha fallado: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values-hu/strings.xml b/android/app/src/main/res/values-hu/strings.xml
-index f9f2d458..2b48d0c3 100644
+index f9f2d458..17354f25 100644
 --- a/android/app/src/main/res/values-hu/strings.xml
 +++ b/android/app/src/main/res/values-hu/strings.xml
 @@ -768,6 +768,10 @@
@@ -1262,7 +1330,7 @@ index f9f2d458..2b48d0c3 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Kiválasztás a térképen</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -952,4 +1033,9 @@
+@@ -952,4 +1033,30 @@
      <string name="transit_type_train">Vonat</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Villamos</string>
@@ -1271,9 +1339,30 @@ index f9f2d458..2b48d0c3 100644
 +    <string name="moto_connect_zoom_overview_label">Áttekintő gomb zoom-szintje: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Navigációs gomb zoom-szintje: %1$d</string>
 +    <string name="moto_connect_text_scale_label">Betűméret a motor kijelzőjén: %1$d%% (térképfeliratok + HUD, a következő csatlakozástól)</string>
++    <!-- ARVAIR in-app update (ArvairUpdater) -->
++    <string name="arvair_update_auto_label">Új verzió automatikus keresése (naponta egyszer)</string>
++    <string name="arvair_update_check_now">Frissítés keresése most</string>
++    <string name="arvair_update_installed_version">Telepített verzió: %1$s</string>
++    <string name="arvair_update_checking">Frissítés keresése…</string>
++    <string name="arvair_update_up_to_date">Ez a legfrissebb verzió (%1$s).</string>
++    <string name="arvair_update_check_failed">A frissítési szerver nem érhető el (Codeberg, GitHub). Próbáld később.</string>
++    <string name="arvair_update_not_supported">Ebben a változatban nincs frissítés-keresés.</string>
++    <string name="arvair_update_available_title">Új ARVAIR verzió: %1$s</string>
++    <string name="arvair_update_available_message">Telepített: %1$s\nMéret: %2$s\n\n%3$s</string>
++    <string name="arvair_update_download_install">Letöltés és telepítés</string>
++    <string name="arvair_update_later">Később</string>
++    <string name="arvair_update_skip">Ezt kihagyom</string>
++    <string name="arvair_update_metered_title">Mobilnet</string>
++    <string name="arvair_update_metered_message">Nem wifin vagy. Letöltöd így is (%1$s)?</string>
++    <string name="arvair_update_metered_confirm">Letöltés</string>
++    <string name="arvair_update_downloading">Frissítés letöltése…</string>
++    <string name="arvair_update_download_failed">A letöltés nem sikerült. Próbáld később.</string>
++    <string name="arvair_update_verify_failed">A letöltött fájl nem hiteles ARVAIR kiadás, nem telepítem.</string>
++    <string name="arvair_update_installing">Telepítés indul. Az ARVAIR közben bezárul, utána nyisd meg újra.</string>
++    <string name="arvair_update_install_failed">A telepítés nem sikerült: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values-it/strings.xml b/android/app/src/main/res/values-it/strings.xml
-index fb50a570..7d041789 100644
+index fb50a570..d74e491f 100644
 --- a/android/app/src/main/res/values-it/strings.xml
 +++ b/android/app/src/main/res/values-it/strings.xml
 @@ -918,6 +918,77 @@
@@ -1354,7 +1443,7 @@ index fb50a570..7d041789 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Scegli sulla mappa</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -955,4 +1026,9 @@
+@@ -955,4 +1026,30 @@
      <string name="transit_type_train">Treno</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Tram</string>
@@ -1363,9 +1452,30 @@ index fb50a570..7d041789 100644
 +    <string name="moto_connect_zoom_overview_label">Livello di zoom del pulsante Panoramica: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Livello di zoom del pulsante Navigazione: %1$d</string>
 +    <string name="moto_connect_text_scale_label">Dimensione del testo sul display della moto: %1$d%% (etichette mappa + HUD, dalla prossima connessione)</string>
++    <!-- ARVAIR in-app update (ArvairUpdater) -->
++    <string name="arvair_update_auto_label">Cerca automaticamente nuove versioni (una volta al giorno)</string>
++    <string name="arvair_update_check_now">Cerca aggiornamenti ora</string>
++    <string name="arvair_update_installed_version">Versione installata: %1$s</string>
++    <string name="arvair_update_checking">Ricerca aggiornamenti…</string>
++    <string name="arvair_update_up_to_date">Hai l\'ultima versione (%1$s).</string>
++    <string name="arvair_update_check_failed">Il server degli aggiornamenti non è raggiungibile (Codeberg, GitHub). Riprova più tardi.</string>
++    <string name="arvair_update_not_supported">La ricerca aggiornamenti non è disponibile in questa build.</string>
++    <string name="arvair_update_available_title">Nuova versione di ARVAIR: %1$s</string>
++    <string name="arvair_update_available_message">Installata: %1$s\nDimensione: %2$s\n\n%3$s</string>
++    <string name="arvair_update_download_install">Scarica e installa</string>
++    <string name="arvair_update_later">Più tardi</string>
++    <string name="arvair_update_skip">Salta questa versione</string>
++    <string name="arvair_update_metered_title">Dati mobili</string>
++    <string name="arvair_update_metered_message">Non sei connesso al WiFi. Scaricare comunque (%1$s)?</string>
++    <string name="arvair_update_metered_confirm">Scarica</string>
++    <string name="arvair_update_downloading">Download dell\'aggiornamento…</string>
++    <string name="arvair_update_download_failed">Il download non è riuscito. Riprova più tardi.</string>
++    <string name="arvair_update_verify_failed">Il file scaricato non è una versione autentica di ARVAIR, non verrà installato.</string>
++    <string name="arvair_update_installing">Installazione in corso. ARVAIR si chiuderà nel frattempo, poi riaprilo.</string>
++    <string name="arvair_update_install_failed">L\'installazione non è riuscita: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
-index 29d2acd8..8191a0c4 100644
+index 29d2acd8..72468113 100644
 --- a/android/app/src/main/res/values/strings.xml
 +++ b/android/app/src/main/res/values/strings.xml
 @@ -1,6 +1,17 @@
@@ -1497,7 +1607,7 @@ index 29d2acd8..8191a0c4 100644
      <!-- Ask user to grant location permissions -->
      <string name="aa_location_permissions_request">Organic Maps needs location access. When it\'s safe, check the notification on your phone.</string>
      <!-- Notification title for permission request from AA. -->
-@@ -947,4 +1048,27 @@
+@@ -947,4 +1048,48 @@
      <string name="transit_type_train">Train</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Tram</string>
@@ -1524,6 +1634,27 @@ index 29d2acd8..8191a0c4 100644
 +    <string name="moto_connect_zoom_overview_label">Overview button zoom level: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Navigation button zoom level: %1$d</string>
 +    <string name="moto_connect_text_scale_label">Text size on the motorcycle display: %1$d%% (map labels + HUD, from the next connection)</string>
++    <!-- ARVAIR in-app update (ArvairUpdater) -->
++    <string name="arvair_update_auto_label">Check for new versions automatically (once a day)</string>
++    <string name="arvair_update_check_now">Check for updates now</string>
++    <string name="arvair_update_installed_version">Installed version: %1$s</string>
++    <string name="arvair_update_checking">Checking for updates…</string>
++    <string name="arvair_update_up_to_date">You have the latest version (%1$s).</string>
++    <string name="arvair_update_check_failed">The update server is not reachable (Codeberg, GitHub). Please try again later.</string>
++    <string name="arvair_update_not_supported">Update check is not available in this build.</string>
++    <string name="arvair_update_available_title">New ARVAIR version: %1$s</string>
++    <string name="arvair_update_available_message">Installed: %1$s\nSize: %2$s\n\n%3$s</string>
++    <string name="arvair_update_download_install">Download and install</string>
++    <string name="arvair_update_later">Later</string>
++    <string name="arvair_update_skip">Skip this version</string>
++    <string name="arvair_update_metered_title">Mobile data</string>
++    <string name="arvair_update_metered_message">You are not on WiFi. Download anyway (%1$s)?</string>
++    <string name="arvair_update_metered_confirm">Download</string>
++    <string name="arvair_update_downloading">Downloading update…</string>
++    <string name="arvair_update_download_failed">The download failed. Please try again later.</string>
++    <string name="arvair_update_verify_failed">The downloaded file is not a genuine ARVAIR release, it will not be installed.</string>
++    <string name="arvair_update_installing">Installing. ARVAIR will close meanwhile, then open it again.</string>
++    <string name="arvair_update_install_failed">The installation failed: %1$s</string>
  </resources>
 diff --git a/android/build.gradle b/android/build.gradle
 index 21d8c735..53e93042 100644
