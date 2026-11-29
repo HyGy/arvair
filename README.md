@@ -68,6 +68,12 @@ above (sensitive connection details blurred out).
   loaded GPX track visually, e.g. off-road, without a calculated route).
 - Foreground-service based streaming that survives screen-off/backgrounding
   and briefly-dropped connections without a full reconnect.
+- One-tap "Overview" / "Navigation" zoom presets for the dashboard's map,
+  with both zoom levels adjustable in the ARVAIR settings.
+- Adjustable text size (100–200%) for the dashboard only — map labels and
+  HUD texts — without changing the phone's own map.
+- The upstream Organic Maps version the build is based on is shown on the
+  About screen and written to the connection log.
 
 ## This repository's contents
 
@@ -79,25 +85,29 @@ Organic Maps — **not** a full copy of the upstream source tree. See
   layer, icons, new resources).
 - `modified-files.patch` — a unified diff of every upstream file this
   project touches.
+
+**Upstream base:** Organic Maps release `2026.11.11-39-android`
+(commit `5c0c5ec0a706b9bea17b4d5b0b40e7b60f916a13`). The same value is kept in
+`overlay/android/arvair-upstream-base.txt`.
 - `LICENSE`, `NOTICE.md` — licensing and attribution.
 
 ## Building it yourself
 
 ```bash
-# 1. Clone upstream Organic Maps at the exact commit this fork is based on:
-git clone https://github.com/organicmaps/organicmaps.git
+# 1. Clone upstream Organic Maps at the release this fork is based on:
+git clone --branch 2026.11.11-39-android --recurse-submodules --shallow-submodules \
+    https://github.com/organicmaps/organicmaps.git
 cd organicmaps
-git checkout ed44657d4ac44f16ab350535f302291b5ac72b3a
-git submodule update --init --recursive
-./configure.sh   # bootstraps 3party/boost headers — the native build fails without this
+# (no ./configure.sh any more - Boost now comes in as the boost_headers submodule)
 
 # 2. Apply this repo's overlay on top:
 git apply /path/to/arvair/modified-files.patch
 cp -r /path/to/arvair/overlay/* .
 
-# 3. Build (Android, f-droid flavor, split APKs per ABI):
+# 3. Build (Android, f-droid flavor, arm64 only - add -PsplitApk instead of
+#    -Parm64 for per-ABI APKs of all architectures):
 cd android
-./gradlew assembleFdroidRelease -PsplitApk
+./gradlew assembleFdroidRelease -Parm64
 ```
 
 You'll need your own release-signing keystore for a release build (see

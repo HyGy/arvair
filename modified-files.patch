@@ -1,8 +1,8 @@
 diff --git a/android/app/build.gradle b/android/app/build.gradle
-index 00c4b3d..416674c 100644
+index 2e483229..e957b02a 100644
 --- a/android/app/build.gradle
 +++ b/android/app/build.gradle
-@@ -70,6 +70,14 @@ android {
+@@ -72,6 +72,21 @@ android {
      buildConfigField 'String', 'REVIEW_URL', '""'
      resourceConfigurations += [project.ext.supportedLocalizations]
  
@@ -14,10 +14,17 @@ index 00c4b3d..416674c 100644
 +    buildConfigField 'String', 'MOTO_BUILD_TIMESTAMP',
 +        '"' + new Date().format('yyyyMMdd-HHmm') + '"'
 +
++    // ARVAIR: which upstream Organic Maps version this build is based on - kept in
++    // android/arvair-upstream-base.txt, updated by hand at every upstream merge. Shown on
++    // the About screen and written to the connection log.
++    def upstreamBaseFile = rootProject.file('arvair-upstream-base.txt')
++    def upstreamBase = upstreamBaseFile.exists() ? upstreamBaseFile.text.trim() : 'unknown'
++    buildConfigField 'String', 'ORGANIC_MAPS_BASE', '"' + upstreamBase.replace('"', '') + '"'
++
      base.archivesName = rootProject.name.replaceAll('\\s', '') + '-' + defaultConfig.versionCode
  
      ndk.debugSymbolLevel = 'full'
-@@ -284,6 +292,9 @@ dependencies {
+@@ -267,6 +282,9 @@ dependencies {
    implementation libs.google.material
    implementation libs.devnullorthrow.mpandroidchart
  
@@ -27,7 +34,7 @@ index 00c4b3d..416674c 100644
    // Test Dependencies
    testImplementation libs.androidx.junit
    testImplementation libs.mockito.core
-@@ -307,6 +318,12 @@ def allowedPermissions = [
+@@ -292,6 +310,12 @@ def allowedPermissions = [
      "name='android.permission.POST_NOTIFICATIONS'",
      // wake lock
      "name='android.permission.WAKE_LOCK'",
@@ -40,7 +47,7 @@ index 00c4b3d..416674c 100644
      // Android Auto
      "name='androidx.car.app.NAVIGATION_TEMPLATES'",
      "name='androidx.car.app.ACCESS_SURFACE'",
-@@ -317,11 +334,13 @@ def allowedPermissions = [
+@@ -302,11 +326,13 @@ def allowedPermissions = [
      "name='android.permission.RECEIVE_BOOT_COMPLETED'",
      // comes from androidx.core:core:1.17.0
      // Regex to allow it for the following app packages:
@@ -60,7 +67,7 @@ index 00c4b3d..416674c 100644
  registerCheckApkPermissionsTasks(project, allowedPermissions)
  
 diff --git a/android/app/src/debug/AndroidManifest.xml b/android/app/src/debug/AndroidManifest.xml
-index 60d15e7..1c99bc1 100644
+index 60d15e75..1c99bc1c 100644
 --- a/android/app/src/debug/AndroidManifest.xml
 +++ b/android/app/src/debug/AndroidManifest.xml
 @@ -1,3 +1,20 @@
@@ -86,7 +93,7 @@ index 60d15e7..1c99bc1 100644
 +  </application>
  </manifest>
 diff --git a/android/app/src/main/AndroidManifest.xml b/android/app/src/main/AndroidManifest.xml
-index f0a424b..dfa3907 100644
+index 55bf9eed..78a8a5f5 100644
 --- a/android/app/src/main/AndroidManifest.xml
 +++ b/android/app/src/main/AndroidManifest.xml
 @@ -28,6 +28,16 @@
@@ -106,7 +113,7 @@ index f0a424b..dfa3907 100644
    <!--
      https://developer.android.com/reference/androidx/core/app/JobIntentService:
      When running on Android O, the JobScheduler will take care of wake locks
-@@ -440,6 +450,32 @@
+@@ -432,6 +442,32 @@
          android:screenOrientation="fullUser"
          android:windowSoftInputMode="stateAlwaysHidden|adjustResize"/>
  
@@ -140,16 +147,18 @@ index f0a424b..dfa3907 100644
          android:name="${applicationId}.ManageSpaceActivity"
          android:exported="true"
 diff --git a/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java b/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
-index bf1651c..fc4367c 100644
+index bf1651c0..4a8cb955 100644
 --- a/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
 +++ b/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
-@@ -2,19 +2,30 @@ package app.organicmaps;
+@@ -2,19 +2,32 @@ package app.organicmaps;
  
  import android.content.Intent;
  import android.os.Bundle;
 +import android.view.View;
 +import android.widget.Button;
 +import android.widget.TextView;
++import app.organicmaps.arvair.AppLog;
++import app.organicmaps.arvair.MotoDisplaySettings;
  import androidx.annotation.NonNull;
  import androidx.annotation.Nullable;
 +import androidx.annotation.StringRes;
@@ -175,7 +184,7 @@ index bf1651c..fc4367c 100644
  
    @Override
    protected void onSafeCreate(@Nullable Bundle savedInstanceState)
-@@ -22,10 +33,161 @@ public class MapPlaceholderActivity extends BaseMwmFragmentActivity implements D
+@@ -22,10 +35,167 @@ public class MapPlaceholderActivity extends BaseMwmFragmentActivity implements D
      super.onSafeCreate(savedInstanceState);
      setContentView(R.layout.activity_map_placeholder);
  
@@ -211,6 +220,12 @@ index bf1651c..fc4367c 100644
 +      app.organicmaps.arvair.AppLog.add("Zoom button (phone): zoomOut pressed");
 +      Map.zoomOut();
 +    });
++    findViewById(R.id.btn_moto_zoom_overview).setOnClickListener((unused) ->
++        MotoDisplaySettings.zoomTo(
++            MotoDisplaySettings.getZoomOverview(this)));
++    findViewById(R.id.btn_moto_zoom_navigation).setOnClickListener((unused) ->
++        MotoDisplaySettings.zoomTo(
++            MotoDisplaySettings.getZoomNavigation(this)));
 +    mFollowButton = findViewById(R.id.btn_moto_follow);
 +    mFollowButton.setOnClickListener((unused) -> {
 +      LocationState.nativeSwitchToNextMode();
@@ -338,10 +353,10 @@ index bf1651c..fc4367c 100644
  
    @Override
 diff --git a/android/app/src/main/java/app/organicmaps/MwmActivity.java b/android/app/src/main/java/app/organicmaps/MwmActivity.java
-index e157f29..2a1a694 100644
+index 7b41a101..af4f9942 100644
 --- a/android/app/src/main/java/app/organicmaps/MwmActivity.java
 +++ b/android/app/src/main/java/app/organicmaps/MwmActivity.java
-@@ -59,7 +59,6 @@ import app.organicmaps.downloader.OnmapDownloader;
+@@ -60,7 +60,6 @@ import app.organicmaps.downloader.OnmapDownloader;
  import app.organicmaps.editor.EditorActivity;
  import app.organicmaps.editor.FeatureCategoryActivity;
  import app.organicmaps.editor.OsmLoginActivity;
@@ -349,7 +364,7 @@ index e157f29..2a1a694 100644
  import app.organicmaps.intent.Factory;
  import app.organicmaps.intent.IntentProcessor;
  import app.organicmaps.location.TrackRecordingService;
-@@ -159,8 +158,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -166,8 +165,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
    @Nullable
    private OnmapDownloader mOnmapDownloader;
  
@@ -358,7 +373,7 @@ index e157f29..2a1a694 100644
    private int mNavBarHeight;
  
    private RoutingPlanViewModel mRoutingPlanViewModel;
-@@ -353,11 +350,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -381,11 +378,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
      BookmarkCategoriesActivity.start(this);
    }
  
@@ -370,7 +385,7 @@ index e157f29..2a1a694 100644
  
    public void showSearch(String query)
    {
-@@ -582,8 +574,39 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -656,8 +648,39 @@ public class MwmActivity extends BaseMwmFragmentActivity
      // TrafficManager.INSTANCE.attach(mNavigationController);
      initOnmapDownloader();
      initPositionChooser();
@@ -409,8 +424,8 @@ index e157f29..2a1a694 100644
 +
    private void updateDrivingOptionCount()
    {
-     mRoutingPlanViewModel.setDrivingOptionsCount(RoutingOptions.getActiveRoadTypes().size());
-@@ -730,7 +753,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
+     mRoutingPlanViewModel.setDrivingOptionsCount(
+@@ -855,7 +878,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
        closeFloatingPanels();
        showBottomSheet(MAIN_MENU_ID);
      }
@@ -419,7 +434,7 @@ index e157f29..2a1a694 100644
      case trackRecordingStatus -> toggleTrackRecordingPP();
      }
    }
-@@ -959,12 +982,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -1074,12 +1097,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
      LocationState.nativeSetListener(this);
      MwmApplication.from(this).getLocationHelper().addListener(this);
      Utils.keepScreenOn(Config.isKeepScreenOnEnabled() || RoutingController.get().isNavigating(), getWindow());
@@ -435,7 +450,7 @@ index e157f29..2a1a694 100644
  
      Framework.nativeRemovePlacePageActivationListener(this);
      BookmarkManager.INSTANCE.removeLoadingListener(this);
-@@ -1894,11 +1920,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -2006,11 +2032,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
      showDownloader(false);
    }
  
@@ -447,7 +462,7 @@ index e157f29..2a1a694 100644
  
    public void onSettingsOptionSelected()
    {
-@@ -1907,6 +1928,32 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -2019,6 +2040,32 @@ public class MwmActivity extends BaseMwmFragmentActivity
      startActivity(intent);
    }
  
@@ -480,7 +495,7 @@ index e157f29..2a1a694 100644
    private void openVoiceInstructionsSettings()
    {
      SettingsActivity.startForVoiceInstructions(this);
-@@ -2001,9 +2048,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
+@@ -2124,9 +2171,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                          this::onAddPlaceOptionSelected));
        items.add(new MenuBottomSheetItem(R.string.download_maps, R.drawable.ic_download, getDownloadMapsCounter(),
                                          this::onDownloadMapsOptionSelected));
@@ -496,10 +511,10 @@ index e157f29..2a1a694 100644
        items.add(new MenuBottomSheetItem(R.string.start_track_recording, R.drawable.ic_track_recording_off, -1,
                                          this::onTrackRecordingOptionSelected));
 diff --git a/android/app/src/main/java/app/organicmaps/MwmApplication.java b/android/app/src/main/java/app/organicmaps/MwmApplication.java
-index 9b3b8d9..15d45ca 100644
+index 99fad11a..bf5ec1b8 100644
 --- a/android/app/src/main/java/app/organicmaps/MwmApplication.java
 +++ b/android/app/src/main/java/app/organicmaps/MwmApplication.java
-@@ -132,6 +132,24 @@ public class MwmApplication extends Application implements Application.ActivityL
+@@ -151,6 +151,24 @@ public class MwmApplication extends Application implements Application.ActivityL
  
      registerActivityLifecycleCallbacks(this);
      mDisplayManager = new DisplayManager();
@@ -525,10 +540,10 @@ index 9b3b8d9..15d45ca 100644
  
    public boolean initOrganicMaps(@Nullable Runnable onComplete) throws IOException
 diff --git a/android/app/src/main/java/app/organicmaps/SplashActivity.java b/android/app/src/main/java/app/organicmaps/SplashActivity.java
-index 393d024..d2853f6 100644
+index 643c985d..3cc4b129 100644
 --- a/android/app/src/main/java/app/organicmaps/SplashActivity.java
 +++ b/android/app/src/main/java/app/organicmaps/SplashActivity.java
-@@ -60,6 +60,12 @@ public class SplashActivity extends AppCompatActivity
+@@ -63,6 +63,12 @@ public class SplashActivity extends AppCompatActivity
      setContentView(R.layout.activity_splash);
      adjustBrandingInfoPadding();
  
@@ -542,22 +557,23 @@ index 393d024..d2853f6 100644
      if (Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2)
        getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);
 diff --git a/android/app/src/main/java/app/organicmaps/help/HelpFragment.java b/android/app/src/main/java/app/organicmaps/help/HelpFragment.java
-index 371d82b..3725ac2 100644
+index 371d82be..8ff59b08 100644
 --- a/android/app/src/main/java/app/organicmaps/help/HelpFragment.java
 +++ b/android/app/src/main/java/app/organicmaps/help/HelpFragment.java
-@@ -45,6 +45,10 @@ public class HelpFragment extends BaseMwmFragment implements View.OnClickListene
+@@ -45,6 +45,11 @@ public class HelpFragment extends BaseMwmFragment implements View.OnClickListene
      View root = inflater.inflate(R.layout.about, container, false);
  
      ((TextView) root.findViewById(R.id.version)).setText(BuildConfig.VERSION_NAME);
 +    // ARVAIR: the same build identification as on the splash screen (see
 +    // SplashActivity.java) - here too, so remote testers can easily verify it.
 +    ((TextView) root.findViewById(R.id.moto_build_info))
-+        .setText(getString(R.string.moto_about_build_info, BuildConfig.MOTO_BUILD_TIMESTAMP));
++        .setText(getString(R.string.moto_about_build_info, BuildConfig.MOTO_BUILD_TIMESTAMP)
++                 + "\n" + getString(R.string.moto_about_upstream_base, BuildConfig.ORGANIC_MAPS_BASE));
  
      final boolean isLandscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
  
 diff --git a/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java b/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java
-index d98ccd3..54a231b 100644
+index 3307c917..d2195ac4 100644
 --- a/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java
 +++ b/android/app/src/main/java/app/organicmaps/maplayer/MapButtonsController.java
 @@ -6,7 +6,6 @@ import android.content.Context;
@@ -618,7 +634,7 @@ index d98ccd3..54a231b 100644
  
    public void updateLayerButton()
 diff --git a/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml b/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml
-index 19da429..802e1af 100644
+index da8be631..0bef898d 100644
 --- a/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml
 +++ b/android/app/src/main/res/layout-h400dp-land/map_buttons_layout_navigation.xml
 @@ -48,6 +48,14 @@
@@ -634,10 +650,10 @@ index 19da429..802e1af 100644
 +      app:layout_constraintBottom_toTopOf="@+id/btn_search"
 +      app:layout_constraintStart_toStartOf="parent" />
    </androidx.constraintlayout.widget.ConstraintLayout>
-   <include
-     layout="@layout/map_status_track_recording"
+   <androidx.constraintlayout.widget.ConstraintLayout
+     android:id="@+id/map_buttons_inner_right"
 diff --git a/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml b/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml
-index ab9683d..f9ada3f 100644
+index f20833f9..00276667 100644
 --- a/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml
 +++ b/android/app/src/main/res/layout-h400dp/map_buttons_layout_navigation.xml
 @@ -48,6 +48,16 @@
@@ -655,10 +671,10 @@ index ab9683d..f9ada3f 100644
 +      app:layout_constraintBottom_toTopOf="@+id/btn_search"
 +      app:layout_constraintStart_toStartOf="parent" />
    </androidx.constraintlayout.widget.ConstraintLayout>
-   <include
-     layout="@layout/map_status_track_recording"
+   <androidx.constraintlayout.widget.ConstraintLayout
+     android:id="@+id/map_buttons_inner_right"
 diff --git a/android/app/src/main/res/layout-land/about.xml b/android/app/src/main/res/layout-land/about.xml
-index e8dca51..97f67ed 100644
+index e8dca51b..97f67edd 100644
 --- a/android/app/src/main/res/layout-land/about.xml
 +++ b/android/app/src/main/res/layout-land/about.xml
 @@ -43,6 +43,18 @@
@@ -681,7 +697,7 @@ index e8dca51..97f67ed 100644
              android:layout_width="match_parent"
              android:layout_height="wrap_content"
 diff --git a/android/app/src/main/res/layout/about.xml b/android/app/src/main/res/layout/about.xml
-index 64668e7..4355da2 100644
+index 64668e7b..4355da2d 100644
 --- a/android/app/src/main/res/layout/about.xml
 +++ b/android/app/src/main/res/layout/about.xml
 @@ -38,6 +38,20 @@
@@ -706,7 +722,7 @@ index 64668e7..4355da2 100644
          android:layout_width="match_parent"
          android:layout_height="wrap_content"
 diff --git a/android/app/src/main/res/layout/activity_map.xml b/android/app/src/main/res/layout/activity_map.xml
-index e1c10b8..bd23d0d 100644
+index e1c10b81..bd23d0d6 100644
 --- a/android/app/src/main/res/layout/activity_map.xml
 +++ b/android/app/src/main/res/layout/activity_map.xml
 @@ -47,6 +47,21 @@
@@ -732,7 +748,7 @@ index e1c10b8..bd23d0d 100644
    <androidx.fragment.app.FragmentContainerView
      android:id="@+id/search_container_fragment"
 diff --git a/android/app/src/main/res/layout/activity_map_placeholder.xml b/android/app/src/main/res/layout/activity_map_placeholder.xml
-index 45707d7..962caba 100644
+index 45707d7f..5b99acdd 100644
 --- a/android/app/src/main/res/layout/activity_map_placeholder.xml
 +++ b/android/app/src/main/res/layout/activity_map_placeholder.xml
 @@ -4,15 +4,18 @@
@@ -770,7 +786,7 @@ index 45707d7..962caba 100644
          android:textAlignment="center"
          android:textAppearance="@style/TextAppearance.MaterialComponents.Headline4"
          android:textStyle="bold" />
-@@ -37,8 +41,97 @@
+@@ -37,8 +41,126 @@
          android:text="@string/car_used_on_the_car_screen"
          android:textAlignment="center"
          android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
@@ -786,8 +802,8 @@ index 45707d7..962caba 100644
 +        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
 +        android:visibility="gone"
 +        tools:visibility="visible" />
-   </LinearLayout>
- 
++  </LinearLayout>
++
 +  <!-- ARVAIR: the motorcycle's display isn't touch-capable, so it has to be possible
 +       to control its map from here, on the phone - zoom and follow/heading-mode
 +       switching are the most important, so they ended up here. Live field-test feedback
@@ -850,6 +866,35 @@ index 45707d7..962caba 100644
 +        android:drawableStart="@drawable/ic_link_off" />
 +  </LinearLayout>
 +
++  <!-- ARVAIR (TODO.TXT 2026-11-29): one-tap zoom presets for the motorcycle display -
++       the two zoom levels are set in the ARVAIR settings (MotoDisplaySettings). -->
++  <LinearLayout
++      android:layout_width="match_parent"
++      android:layout_height="wrap_content"
++      android:layout_marginStart="32dp"
++      android:layout_marginEnd="32dp"
++      android:layout_marginTop="8dp"
++      android:orientation="horizontal">
++
++    <Button
++        android:id="@+id/btn_moto_zoom_overview"
++        style="@style/MwmWidget.Button"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:layout_marginEnd="4dp"
++        android:text="@string/car_moto_zoom_overview" />
++
++    <Button
++        android:id="@+id/btn_moto_zoom_navigation"
++        style="@style/MwmWidget.Button"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:layout_marginStart="4dp"
++        android:text="@string/car_moto_zoom_navigation" />
+   </LinearLayout>
+ 
 +  <!-- ARVAIR: toggle between the 2D/3D (tilted) view of the map shown on the
 +       motorcycle's display - see MapPlaceholderActivity.toggle3d(), which calls the
 +       native Framework.nativeSet3dMode(). Its own row, because the row above
@@ -868,7 +913,7 @@ index 45707d7..962caba 100644
    <Button
        android:id="@+id/btn_continue"
        style="@style/MwmWidget.Button.Accent"
-@@ -46,6 +139,6 @@
+@@ -46,6 +168,6 @@
        android:layout_height="wrap_content"
        android:layout_marginEnd="32dp"
        android:layout_marginStart="32dp"
@@ -877,7 +922,7 @@ index 45707d7..962caba 100644
        android:text="@string/car_continue_on_the_phone" />
  </LinearLayout>
 diff --git a/android/app/src/main/res/layout/activity_splash.xml b/android/app/src/main/res/layout/activity_splash.xml
-index 4ee07e4..23c9540 100644
+index 4ee07e47..23c95401 100644
 --- a/android/app/src/main/res/layout/activity_splash.xml
 +++ b/android/app/src/main/res/layout/activity_splash.xml
 @@ -44,5 +44,23 @@
@@ -905,7 +950,7 @@ index 4ee07e4..23c9540 100644
    </LinearLayout>
  </androidx.constraintlayout.widget.ConstraintLayout>
 diff --git a/android/app/src/main/res/layout/map_buttons_layout_navigation.xml b/android/app/src/main/res/layout/map_buttons_layout_navigation.xml
-index d6806ce..ae30699 100644
+index ad3fac1b..5a00df37 100644
 --- a/android/app/src/main/res/layout/map_buttons_layout_navigation.xml
 +++ b/android/app/src/main/res/layout/map_buttons_layout_navigation.xml
 @@ -48,6 +48,18 @@
@@ -925,13 +970,13 @@ index d6806ce..ae30699 100644
 +      app:layout_constraintBottom_toTopOf="@+id/btn_search"
 +      app:layout_constraintStart_toStartOf="parent" />
    </androidx.constraintlayout.widget.ConstraintLayout>
-   <include
-     layout="@layout/map_status_track_recording"
+   <androidx.constraintlayout.widget.ConstraintLayout
+     android:id="@+id/map_buttons_inner_right"
 diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml
-index 45e786a..e5ff1d2 100644
+index c1e20425..32f4cab8 100644
 --- a/android/app/src/main/res/values-de/strings.xml
 +++ b/android/app/src/main/res/values-de/strings.xml
-@@ -918,4 +918,74 @@
+@@ -914,6 +914,77 @@
      <string name="color_picker_grid">Raster</string>
      <!-- Accessibility label for the voice-search mic button in the search bar -->
      <string name="voice_search">Sprachsuche</string>
@@ -988,6 +1033,7 @@ index 45e786a..e5ff1d2 100644
 +    <string name="moto_map_overlay_speed">%1$s km/h</string>
 +    <string name="moto_splash_variant">ARVAIR-Build</string>
 +    <string name="moto_splash_version">Version: %1$s</string>
++    <string name="moto_about_upstream_base">Basiert auf Organic Maps %1$s</string>
 +    <string name="moto_about_build_info">ARVAIR — Version: %1$s</string>
 +    <string name="car_moto_follow_action_follow">Folgen</string>
 +    <string name="car_moto_follow_action_direction">Richtung</string>
@@ -1005,12 +1051,24 @@ index 45e786a..e5ff1d2 100644
 +    <string name="moto_toast_motor_not_found">Motorrad nicht gefunden (WiFi Direct)</string>
 +    <string name="moto_toast_connect_failed">Verbindung fehlgeschlagen, bitte erneut versuchen</string>
 +    <string name="moto_toast_permissions_required">Kamera- und Standortberechtigung für die WLAN-Verbindung erforderlich!</string>
+     <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
+     <string name="choose_on_map">Auf der Karte auswählen</string>
+     <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
+@@ -951,4 +1022,9 @@
+     <string name="transit_type_train">Zug</string>
+     <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
+     <string name="transit_type_tram">Straßenbahn</string>
++    <string name="car_moto_zoom_overview">Übersicht</string>
++    <string name="car_moto_zoom_navigation">Navigation</string>
++    <string name="moto_connect_zoom_overview_label">Zoomstufe der Übersicht-Taste: %1$d</string>
++    <string name="moto_connect_zoom_navigation_label">Zoomstufe der Navigation-Taste: %1$d</string>
++    <string name="moto_connect_text_scale_label">Schriftgröße auf dem Motorrad-Display: %1$d%% (Kartenbeschriftungen + HUD, ab der nächsten Verbindung)</string>
  </resources>
 diff --git a/android/app/src/main/res/values-es/strings.xml b/android/app/src/main/res/values-es/strings.xml
-index ed41c00..989b120 100644
+index 9bf7ba42..b0c3e9a2 100644
 --- a/android/app/src/main/res/values-es/strings.xml
 +++ b/android/app/src/main/res/values-es/strings.xml
-@@ -922,4 +922,74 @@
+@@ -921,6 +921,77 @@
      <string name="color_picker_grid">Cuadrícula</string>
      <!-- Accessibility label for the voice-search mic button in the search bar -->
      <string name="voice_search">Búsqueda por voz</string>
@@ -1067,6 +1125,7 @@ index ed41c00..989b120 100644
 +    <string name="moto_map_overlay_speed">%1$s km/h</string>
 +    <string name="moto_splash_variant">Compilación ARVAIR</string>
 +    <string name="moto_splash_version">versión: %1$s</string>
++    <string name="moto_about_upstream_base">Basado en Organic Maps %1$s</string>
 +    <string name="moto_about_build_info">ARVAIR — versión: %1$s</string>
 +    <string name="car_moto_follow_action_follow">Seguir</string>
 +    <string name="car_moto_follow_action_direction">Dirección</string>
@@ -1084,22 +1143,35 @@ index ed41c00..989b120 100644
 +    <string name="moto_toast_motor_not_found">Moto no encontrada (WiFi Direct)</string>
 +    <string name="moto_toast_connect_failed">Conexión fallida, inténtalo de nuevo</string>
 +    <string name="moto_toast_permissions_required">¡Se requiere permiso de cámara y ubicación para la conexión WiFi!</string>
+     <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
+     <string name="choose_on_map">Seleccionar en el mapa</string>
+     <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
+@@ -958,4 +1029,9 @@
+     <string name="transit_type_train">Tren</string>
+     <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
+     <string name="transit_type_tram">Tranvía</string>
++    <string name="car_moto_zoom_overview">Vista general</string>
++    <string name="car_moto_zoom_navigation">Navegación</string>
++    <string name="moto_connect_zoom_overview_label">Nivel de zoom del botón Vista general: %1$d</string>
++    <string name="moto_connect_zoom_navigation_label">Nivel de zoom del botón Navegación: %1$d</string>
++    <string name="moto_connect_text_scale_label">Tamaño de texto en la pantalla de la moto: %1$d%% (etiquetas del mapa + HUD, desde la próxima conexión)</string>
  </resources>
 diff --git a/android/app/src/main/res/values-hu/strings.xml b/android/app/src/main/res/values-hu/strings.xml
-index ee619d5..c7e651a 100644
+index f9f2d458..2b48d0c3 100644
 --- a/android/app/src/main/res/values-hu/strings.xml
 +++ b/android/app/src/main/res/values-hu/strings.xml
-@@ -787,6 +787,9 @@
+@@ -768,6 +768,10 @@
      <string name="change_map_locale">Térkép nyelve</string>
      <!-- OpenStreetMap text on splash screen -->
      <string name="splash_subtitle">Térképadatok az OpenStreetMap adatbázisából</string>
 +    <string name="moto_splash_variant">ARVAIR build</string>
 +    <string name="moto_splash_version">verzió: %1$s</string>
++    <string name="moto_about_upstream_base">Organic Maps alap: %1$s</string>
 +    <string name="moto_about_build_info">ARVAIR — verzió: %1$s</string>
      <!-- Telegram group url for the "?" About page -->
      <string name="telegram_url">https://t.me/OrganicMapsApp</string>
      <!-- Instagram account url for the "?" About page -->
-@@ -829,6 +832,10 @@
+@@ -810,6 +814,10 @@
      <string name="car_continue_on_the_phone">Folytatás a hordozható eszközön</string>
      <!-- Displayed on the Android Auto or CarPlay screen. Button to display maps on the car screen instead of a phone. Must be no more than 18 symbols! -->
      <string name="car_continue_in_the_car">Az autó képernyőjére</string>
@@ -1110,7 +1182,7 @@ index ee619d5..c7e651a 100644
      <!-- Ask user to grant location permissions -->
      <string name="aa_location_permissions_request">Az Organic Maps alkalmazásnak szüksége van a helymeghatározáshoz való hozzáférésre. Ha biztonságos, ellenőrizze az értesítést az eszközén.</string>
      <!-- Notification title for permission request from AA. -->
-@@ -919,4 +926,77 @@
+@@ -915,6 +923,79 @@
      <string name="color_picker_grid">Rács</string>
      <!-- Accessibility label for the voice-search mic button in the search bar -->
      <string name="voice_search">Hangkeresés</string>
@@ -1187,12 +1259,24 @@ index ee619d5..c7e651a 100644
 +    <string name="moto_notification_connection_lost">Kapcsolat megszakadt…</string>
 +    <string name="moto_notification_switch_to_phone">Váltás telefonra</string>
 +    <string name="moto_notification_switch_to_car">Váltás motorra</string>
+     <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
+     <string name="choose_on_map">Kiválasztás a térképen</string>
+     <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
+@@ -952,4 +1033,9 @@
+     <string name="transit_type_train">Vonat</string>
+     <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
+     <string name="transit_type_tram">Villamos</string>
++    <string name="car_moto_zoom_overview">Áttekintő</string>
++    <string name="car_moto_zoom_navigation">Navigációs</string>
++    <string name="moto_connect_zoom_overview_label">Áttekintő gomb zoom-szintje: %1$d</string>
++    <string name="moto_connect_zoom_navigation_label">Navigációs gomb zoom-szintje: %1$d</string>
++    <string name="moto_connect_text_scale_label">Betűméret a motor kijelzőjén: %1$d%% (térképfeliratok + HUD, a következő csatlakozástól)</string>
  </resources>
 diff --git a/android/app/src/main/res/values-it/strings.xml b/android/app/src/main/res/values-it/strings.xml
-index da7a960..5c3e028 100644
+index fb50a570..7d041789 100644
 --- a/android/app/src/main/res/values-it/strings.xml
 +++ b/android/app/src/main/res/values-it/strings.xml
-@@ -921,4 +921,74 @@
+@@ -918,6 +918,77 @@
      <string name="color_picker_grid">Griglia</string>
      <!-- Accessibility label for the voice-search mic button in the search bar -->
      <string name="voice_search">Ricerca vocale</string>
@@ -1249,6 +1333,7 @@ index da7a960..5c3e028 100644
 +    <string name="moto_map_overlay_speed">%1$s km/h</string>
 +    <string name="moto_splash_variant">Build ARVAIR</string>
 +    <string name="moto_splash_version">versione: %1$s</string>
++    <string name="moto_about_upstream_base">Basato su Organic Maps %1$s</string>
 +    <string name="moto_about_build_info">ARVAIR — versione: %1$s</string>
 +    <string name="car_moto_follow_action_follow">Segui</string>
 +    <string name="car_moto_follow_action_direction">Direzione</string>
@@ -1266,9 +1351,21 @@ index da7a960..5c3e028 100644
 +    <string name="moto_toast_motor_not_found">Moto non trovata (WiFi Direct)</string>
 +    <string name="moto_toast_connect_failed">Connessione fallita, riprova</string>
 +    <string name="moto_toast_permissions_required">Autorizzazione fotocamera e posizione necessarie per la connessione WiFi!</string>
+     <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
+     <string name="choose_on_map">Scegli sulla mappa</string>
+     <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
+@@ -955,4 +1026,9 @@
+     <string name="transit_type_train">Treno</string>
+     <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
+     <string name="transit_type_tram">Tram</string>
++    <string name="car_moto_zoom_overview">Panoramica</string>
++    <string name="car_moto_zoom_navigation">Navigazione</string>
++    <string name="moto_connect_zoom_overview_label">Livello di zoom del pulsante Panoramica: %1$d</string>
++    <string name="moto_connect_zoom_navigation_label">Livello di zoom del pulsante Navigazione: %1$d</string>
++    <string name="moto_connect_text_scale_label">Dimensione del testo sul display della moto: %1$d%% (etichette mappa + HUD, dalla prossima connessione)</string>
  </resources>
 diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
-index b0c9754..7b9791b 100644
+index 29d2acd8..8191a0c4 100644
 --- a/android/app/src/main/res/values/strings.xml
 +++ b/android/app/src/main/res/values/strings.xml
 @@ -1,6 +1,17 @@
@@ -1377,17 +1474,18 @@ index b0c9754..7b9791b 100644
      <!-- Header of settings activity where user defines storage path -->
      <string name="maps_storage">Save maps to</string>
      <!-- Detailed description of Maps Storage settings button -->
-@@ -784,6 +876,9 @@
+@@ -765,6 +857,10 @@
      <string name="change_map_locale">Map language</string>
      <!-- OpenStreetMap text on splash screen -->
      <string name="splash_subtitle">Map data from OpenStreetMap</string>
 +    <string name="moto_splash_variant">ARVAIR build</string>
 +    <string name="moto_splash_version">version: %1$s</string>
++    <string name="moto_about_upstream_base">Based on Organic Maps %1$s</string>
 +    <string name="moto_about_build_info">ARVAIR — version: %1$s</string>
      <!-- Telegram group url for the "?" About page -->
      <string name="telegram_url">https://t.me/OrganicMapsApp</string>
      <!-- Instagram account url for the "?" About page -->
-@@ -826,6 +921,11 @@
+@@ -807,6 +903,11 @@
      <string name="car_continue_on_the_phone">Continue on the phone</string>
      <!-- Displayed on the Android Auto or CarPlay screen. Button to display maps on the car screen instead of a phone. Must be no more than 18 symbols! -->
      <string name="car_continue_in_the_car">To the car screen</string>
@@ -1399,8 +1497,36 @@ index b0c9754..7b9791b 100644
      <!-- Ask user to grant location permissions -->
      <string name="aa_location_permissions_request">Organic Maps needs location access. When it\'s safe, check the notification on your phone.</string>
      <!-- Notification title for permission request from AA. -->
+@@ -947,4 +1048,27 @@
+     <string name="transit_type_train">Train</string>
+     <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
+     <string name="transit_type_tram">Tram</string>
++    <!-- Error message in Editor when a user enters an invalid floor (level) of a place -->
++    <string name="error_enter_correct_level">Enter a valid floor number</string>
++    <!-- Hint for the floor (level) field in the place editor. In OpenStreetMap the ground floor is level 0, basements are negative -->
++    <string name="editor_level">Floor (ground level is 0)</string>
++    <!-- Start navigation along the selected track. -->
++    <string name="navigate_track">Navigate</string>
++    <!-- Route planner label for the selected entry point on an unnamed track. -->
++    <string name="navigate_track_entry">Selected point</string>
++    <!-- Destination when following a track backwards to the start of a section after a gap. -->
++    <string name="navigate_track_section_start">Section Start</string>
++    <!-- Destination when following a track forwards to the end of a section before a gap. -->
++    <string name="navigate_track_section_finish">Section Finish</string>
++    <!-- Track start point label. -->
++    <string name="navigate_track_start">Track Start</string>
++    <!-- Track finish point label. -->
++    <string name="navigate_track_finish">Track Finish</string>
++    <!-- Error when the selected connected track section has no geometry left in the requested direction. -->
++    <string name="track_no_remaining_geometry">No track remains in this direction. Select another point.</string>
++    <string name="car_moto_zoom_overview">Overview</string>
++    <string name="car_moto_zoom_navigation">Navigation</string>
++    <string name="moto_connect_zoom_overview_label">Overview button zoom level: %1$d</string>
++    <string name="moto_connect_zoom_navigation_label">Navigation button zoom level: %1$d</string>
++    <string name="moto_connect_text_scale_label">Text size on the motorcycle display: %1$d%% (map labels + HUD, from the next connection)</string>
+ </resources>
 diff --git a/android/build.gradle b/android/build.gradle
-index ba7c345..104010d 100644
+index 21d8c735..53e93042 100644
 --- a/android/build.gradle
 +++ b/android/build.gradle
 @@ -37,7 +37,14 @@ rootProject.ext {
@@ -1420,7 +1546,7 @@ index ba7c345..104010d 100644
  }
  
 diff --git a/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java b/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java
-index df67574..0e1433e 100644
+index df67574b..0e1433ea 100644
 --- a/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java
 +++ b/android/libs/car/src/main/java/app/organicmaps/car/screens/FreeDriveScreen.java
 @@ -28,7 +28,7 @@ public class FreeDriveScreen extends BaseMapScreen
@@ -1441,7 +1567,7 @@ index df67574..0e1433e 100644
    }
  }
 diff --git a/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java b/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java
-index 28475ab..90bd77e 100644
+index 28475ab9..90bd77e1 100644
 --- a/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java
 +++ b/android/libs/car/src/main/java/app/organicmaps/car/screens/MapScreen.java
 @@ -38,7 +38,8 @@ public class MapScreen extends BaseMapScreen
@@ -1455,10 +1581,10 @@ index 28475ab..90bd77e 100644
      builder.setContentTemplate(createGridTemplate());
      return builder.build();
 diff --git a/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java b/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java
-index fcc80cb..69c70c5 100644
+index 133fdc1c..8619730a 100644
 --- a/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java
 +++ b/android/libs/car/src/main/java/app/organicmaps/car/screens/NavigationScreen.java
-@@ -85,7 +85,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
+@@ -87,7 +87,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
      builder.setBackgroundColor(Colors.NAVIGATION_TEMPLATE_BACKGROUND);
      builder.setActionStrip(createActionStrip());
      builder.setMapActionStrip(
@@ -1468,7 +1594,7 @@ index fcc80cb..69c70c5 100644
      final TravelEstimate destinationTravelEstimate = getDestinationTravelEstimate();
      if (destinationTravelEstimate != null)
 diff --git a/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java b/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java
-index 28cd406..70f394c 100644
+index 85293de7..373cfd7e 100644
 --- a/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java
 +++ b/android/libs/car/src/main/java/app/organicmaps/car/util/UiHelpers.java
 @@ -14,6 +14,7 @@ import androidx.car.app.model.Row;
@@ -1621,10 +1747,10 @@ index 28cd406..70f394c 100644
    public static Action createSettingsActionForResult(@NonNull BaseMapScreen mapScreen,
                                                       @NonNull Renderer surfaceRenderer,
 diff --git a/android/libs/car/src/main/res/values-hu/strings.xml b/android/libs/car/src/main/res/values-hu/strings.xml
-index 9900ab3..5a57277 100644
+index 434148d4..e1821534 100644
 --- a/android/libs/car/src/main/res/values-hu/strings.xml
 +++ b/android/libs/car/src/main/res/values-hu/strings.xml
-@@ -86,6 +86,14 @@
+@@ -89,6 +89,14 @@
      <string name="avoid_motorways">Autópályák elkerülése</string>
      <string name="unable_to_calc_alert_title">Nem lehet kiszámítani az útvonalat</string>
      <string name="trip_finished">Megérkezett!</string>
@@ -1640,10 +1766,10 @@ index 9900ab3..5a57277 100644
      <string name="sort_bookmarks">Könyvjelzők rendezése</string>
      <!-- Android -->
 diff --git a/android/libs/car/src/main/res/values/strings.xml b/android/libs/car/src/main/res/values/strings.xml
-index 19d9700..90b6556 100644
+index dfc2e28b..421a5e7a 100644
 --- a/android/libs/car/src/main/res/values/strings.xml
 +++ b/android/libs/car/src/main/res/values/strings.xml
-@@ -86,6 +86,16 @@
+@@ -89,6 +89,16 @@
      <string name="avoid_motorways">Avoid freeways</string>
      <string name="unable_to_calc_alert_title">Unable to calculate route</string>
      <string name="trip_finished">You have arrived!</string>
@@ -1661,10 +1787,10 @@ index 19d9700..90b6556 100644
      <string name="sort_bookmarks">Sort bookmarks</string>
      <!-- Android -->
 diff --git a/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java b/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java
-index 497988f..fbb8e32 100644
+index aa1f1d19..9e1f6980 100644
 --- a/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java
 +++ b/android/sdk/car/src/main/java/app/organicmaps/sdk/car/renderer/RendererImpl.java
-@@ -121,16 +121,29 @@ abstract class RendererImpl implements Renderer, DefaultLifecycleObserver
+@@ -121,15 +121,28 @@ abstract class RendererImpl implements Renderer, DefaultLifecycleObserver
      mIsRunning = false;
    }
  
@@ -1692,13 +1818,12 @@ index 497988f..fbb8e32 100644
      Map.zoomOut();
 +    Logger.i(TAG, "onZoomOut(): Map.zoomOut() returned (+" + (System.currentTimeMillis() - t0) + " ms)");
    }
- 
-   @Override
+ }
 diff --git a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp
-index 9dd1519..89e4949 100644
+index 1cae6924..a659fde7 100644
 --- a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp
 +++ b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.cpp
-@@ -445,6 +445,11 @@ void Framework::Get3dMode(bool & allow3d, bool & allow3dBuildings)
+@@ -455,6 +455,11 @@ void Framework::Get3dMode(bool & allow3d, bool & allow3dBuildings)
    m_work.Load3dMode(allow3d, allow3dBuildings);
  }
  
@@ -1710,7 +1835,7 @@ index 9dd1519..89e4949 100644
  void Framework::SetMapLanguageCode(std::string const & languageCode)
  {
    m_work.SetMapLanguageCode(languageCode);
-@@ -1135,6 +1140,18 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativePokeSearchInViewport(JNI
+@@ -1158,6 +1163,33 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativePokeSearchInViewport(JNI
    frm()->GetSearchAPI().PokeSearchInViewport();
  }
  
@@ -1726,10 +1851,25 @@ index 9dd1519..89e4949 100644
 +  frm()->SetCustomArrow3dScale(std::nullopt);
 +}
 +
++// ARVAIR: extra map-label font scale for the motorcycle display (multiplied with the
++// regular "large fonts" setting) - see MotoStreamService onDisplayChangedToCar()/ToDevice().
++JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetFontScaleFactor(JNIEnv * env, jclass, jdouble factor)
++{
++  frm()->SetFontScaleFactor(static_cast<double>(factor));
++}
++
++// ARVAIR: animated zoom by an arbitrary factor around the visible center - the same path
++// as the +/- buttons (Framework::Scale), so the follow/follow-and-rotate mode is kept.
++// Used by the "Overview"/"Navigation" zoom preset buttons (MotoDisplaySettings).
++JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeScale(JNIEnv * env, jclass, jdouble factor)
++{
++  frm()->Scale(static_cast<double>(factor), true /* isAnim */);
++}
++
  JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_Framework_nativeGetScreenRectCenter(JNIEnv * env, jclass)
  {
    m2::PointD const center = frm()->GetViewportCenter();
-@@ -1527,6 +1544,11 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSet3dMode(JNIEnv * env,
+@@ -1567,6 +1599,11 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSet3dMode(JNIEnv * env,
    g_framework->Set3dMode(allow3d, allow3dBuildings);
  }
  
@@ -1742,10 +1882,10 @@ index 9dd1519..89e4949 100644
  {
    bool enabled;
 diff --git a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp
-index 9ab4298..5900527 100644
+index 93630c38..dd750581 100644
 --- a/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp
 +++ b/android/sdk/src/main/cpp/app/organicmaps/sdk/Framework.hpp
-@@ -168,6 +168,7 @@ public:
+@@ -156,6 +156,7 @@ public:
    void Save3dMode(bool allow3d, bool allow3dBuildings);
    void Set3dMode(bool allow3d, bool allow3dBuildings);
    void Get3dMode(bool & allow3d, bool & allow3dBuildings);
@@ -1754,10 +1894,10 @@ index 9ab4298..5900527 100644
    void SetMapLanguageCode(std::string const & languageCode);
    std::string GetMapLanguageCode();
 diff --git a/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java b/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java
-index 2ec8866..fa83b3a 100644
+index 4c563007..0475b860 100644
 --- a/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java
 +++ b/android/sdk/src/main/java/app/organicmaps/sdk/Framework.java
-@@ -79,6 +79,12 @@ public class Framework
+@@ -106,6 +106,19 @@ public class Framework
  
    public static native void nativePokeSearchInViewport();
  
@@ -1767,10 +1907,17 @@ index 2ec8866..fa83b3a 100644
 +
 +  public static native void nativeResetCustomArrow3d();
 +
++  // ARVAIR: map-label font scale for the motorcycle display (1.0 = default).
++  public static native void nativeSetFontScaleFactor(double factor);
++
++  // ARVAIR: animated zoom by factor (>1 zooms in) around the visible center, keeping the
++  // current my-position follow mode - like Map.zoomIn()/zoomOut().
++  public static native void nativeScale(double factor);
++
    @Size(2)
    public static native double[] nativeGetScreenRectCenter();
  
-@@ -308,6 +314,11 @@ public class Framework
+@@ -369,6 +382,11 @@ public class Framework
    public static native void nativeGet3dMode(Params3dMode result);
    public static native void nativeSet3dMode(boolean allow3d, boolean allow3dBuildings);
  
@@ -1783,10 +1930,10 @@ index 2ec8866..fa83b3a 100644
    public static native void nativeSetAutoZoomEnabled(boolean enabled);
  
 diff --git a/android/sdk/src/main/java/app/organicmaps/sdk/Map.java b/android/sdk/src/main/java/app/organicmaps/sdk/Map.java
-index 62cba93..e650a7b 100644
+index cce1e23a..7b97e777 100644
 --- a/android/sdk/src/main/java/app/organicmaps/sdk/Map.java
 +++ b/android/sdk/src/main/java/app/organicmaps/sdk/Map.java
-@@ -345,16 +345,19 @@ public final class Map
+@@ -404,16 +404,19 @@ public final class Map
  
      nativeCleanWidgets();
      updateBottomWidgetsOffset(context, mBottomWidgetOffsetX, mBottomWidgetOffsetY);
@@ -1811,10 +1958,10 @@ index 62cba93..e650a7b 100644
      }
    }
 diff --git a/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java b/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java
-index a322b53..a92a8f7 100644
+index c7095fd0..934b1512 100644
 --- a/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java
 +++ b/android/sdk/src/main/java/app/organicmaps/sdk/OrganicMaps.java
-@@ -111,6 +111,14 @@ public final class OrganicMaps implements DefaultLifecycleObserver
+@@ -146,6 +146,14 @@ public final class OrganicMaps implements DefaultLifecycleObserver
      OsmOAuth.init(mPreferences);
      SharedPropertiesUtils.init(mPreferences);
      LogsManager.INSTANCE.initFileLogging(mContext, mPreferences);
@@ -1829,7 +1976,7 @@ index a322b53..a92a8f7 100644
  
      Android7RootCertificateWorkaround.initializeIfNeeded(mContext);
  
-@@ -141,6 +149,21 @@ public final class OrganicMaps implements DefaultLifecycleObserver
+@@ -189,6 +197,21 @@ public final class OrganicMaps implements DefaultLifecycleObserver
      return mFrameworkInitialized && mPlatformInitialized;
    }
  
@@ -1848,10 +1995,10 @@ index a322b53..a92a8f7 100644
 +    sKeepActiveInBackground = keep;
 +  }
 +
-   @Override
-   public void onStart(@NonNull LifecycleOwner owner)
-   {
-@@ -150,7 +173,8 @@ public final class OrganicMaps implements DefaultLifecycleObserver
+   /**
+    * Forwards process foreground entry to the native framework. Registered automatically by {@link #init}.
+    */
+@@ -204,7 +227,8 @@ public final class OrganicMaps implements DefaultLifecycleObserver
    @Override
    public void onStop(@NonNull LifecycleOwner owner)
    {
@@ -1860,9 +2007,9 @@ index a322b53..a92a8f7 100644
 +      nativeOnTransit(false);
    }
  
-   @NonNull
+   /**
 diff --git a/android/sdk/src/main/res/values/dimens.xml b/android/sdk/src/main/res/values/dimens.xml
-index f07683b..de50ad7 100644
+index f07683b1..de50ad7a 100644
 --- a/android/sdk/src/main/res/values/dimens.xml
 +++ b/android/sdk/src/main/res/values/dimens.xml
 @@ -8,5 +8,8 @@
@@ -1876,10 +2023,10 @@ index f07683b..de50ad7 100644
 +  <dimen name="ruler_additional_offset">32dp</dimen>
  </resources>
 diff --git a/libs/drape_frontend/drape_engine.cpp b/libs/drape_frontend/drape_engine.cpp
-index 0df6b8a..b04a03c 100644
+index 19492d62..cfd0624c 100644
 --- a/libs/drape_frontend/drape_engine.cpp
 +++ b/libs/drape_frontend/drape_engine.cpp
-@@ -671,6 +671,12 @@ void DrapeEngine::EnablePerspective()
+@@ -725,6 +725,12 @@ void DrapeEngine::EnablePerspective()
                                    MessagePriority::Normal);
  }
  
@@ -1893,10 +2040,10 @@ index 0df6b8a..b04a03c 100644
  {
    m_threadCommutator->PostMessage(ThreadsCommutator::RenderThread,
 diff --git a/libs/drape_frontend/drape_engine.hpp b/libs/drape_frontend/drape_engine.hpp
-index dffd16c..3bd1ce9 100644
+index a17c42d7..5d75d684 100644
 --- a/libs/drape_frontend/drape_engine.hpp
 +++ b/libs/drape_frontend/drape_engine.hpp
-@@ -194,6 +194,7 @@ public:
+@@ -215,6 +215,7 @@ public:
  
    void Allow3dMode(bool allowPerspectiveInNavigation, bool allow3dBuildings);
    void EnablePerspective();
@@ -1905,10 +2052,10 @@ index dffd16c..3bd1ce9 100644
    void UpdateGpsTrackPoints(std::vector<df::GpsTrackPoint> && toAdd, std::vector<uint32_t> && toRemove);
    void ClearGpsTrackPoints();
 diff --git a/libs/drape_frontend/frontend_renderer.cpp b/libs/drape_frontend/frontend_renderer.cpp
-index 98fb905..27eb8cc 100644
+index b2843d39..6c73c09a 100644
 --- a/libs/drape_frontend/frontend_renderer.cpp
 +++ b/libs/drape_frontend/frontend_renderer.cpp
-@@ -689,6 +689,14 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
+@@ -710,6 +710,14 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
      break;
    }
  
@@ -1924,7 +2071,7 @@ index 98fb905..27eb8cc 100644
    {
      ref_ptr<Allow3dModeMessage> const msg = message;
 diff --git a/libs/drape_frontend/gui/ruler_helper.cpp b/libs/drape_frontend/gui/ruler_helper.cpp
-index b6139d9..79125d1 100644
+index b6139d99..79125d1f 100644
 --- a/libs/drape_frontend/gui/ruler_helper.cpp
 +++ b/libs/drape_frontend/gui/ruler_helper.cpp
 @@ -100,10 +100,12 @@ void RulerHelper::Update(ScreenBase const & screen)
@@ -1944,34 +2091,34 @@ index b6139d9..79125d1 100644
  
  void RulerHelper::Invalidate()
 diff --git a/libs/drape_frontend/message.cpp b/libs/drape_frontend/message.cpp
-index 6c85efc..118cd29 100644
+index 512519b8..8ddacad2 100644
 --- a/libs/drape_frontend/message.cpp
 +++ b/libs/drape_frontend/message.cpp
-@@ -60,6 +60,7 @@ std::string_view DebugPrint(Message::Type msgType)
-   case Message::Type::Allow3dBuildings: return "Allow3dBuildings";
+@@ -61,6 +61,7 @@ std::string_view DebugPrint(Message::Type msgType)
    case Message::Type::SetMapLangIndex: return "SetMapLangIndex";
+   case Message::Type::SetTerrainLight: return "SetTerrainLight";
    case Message::Type::EnablePerspective: return "EnablePerspective";
 +  case Message::Type::DisablePerspective: return "DisablePerspective";
    case Message::Type::FlushCirclesPack: return "FlushCirclesPack";
    case Message::Type::CacheCirclesPack: return "CacheCirclesPack";
    case Message::Type::UpdateGpsTrackPoints: return "UpdateGpsTrackPoints";
 diff --git a/libs/drape_frontend/message.hpp b/libs/drape_frontend/message.hpp
-index 467b75b..a47f350 100644
+index dc27d28c..89212819 100644
 --- a/libs/drape_frontend/message.hpp
 +++ b/libs/drape_frontend/message.hpp
-@@ -61,6 +61,7 @@ public:
-     Allow3dBuildings,
+@@ -62,6 +62,7 @@ public:
      SetMapLangIndex,
+     SetTerrainLight,
      EnablePerspective,
 +    DisablePerspective,
      FlushCirclesPack,
      CacheCirclesPack,
      UpdateGpsTrackPoints,
 diff --git a/libs/drape_frontend/message_subclasses.hpp b/libs/drape_frontend/message_subclasses.hpp
-index a01b8e0..78e3995 100644
+index 3efad405..d498652a 100644
 --- a/libs/drape_frontend/message_subclasses.hpp
 +++ b/libs/drape_frontend/message_subclasses.hpp
-@@ -927,6 +927,14 @@ public:
+@@ -988,6 +988,14 @@ public:
    Type GetType() const override { return Type::EnablePerspective; }
  };
  
@@ -1987,33 +2134,35 @@ index a01b8e0..78e3995 100644
  {
  public:
 diff --git a/libs/kml/serdes_gpx.cpp b/libs/kml/serdes_gpx.cpp
-index 1f5a89c..56c30a7 100644
+index ec7633e4..57813425 100644
 --- a/libs/kml/serdes_gpx.cpp
 +++ b/libs/kml/serdes_gpx.cpp
-@@ -247,8 +247,8 @@ void GpxParser::Pop(std::string_view tag)
-     {
-       m_line.emplace_back(p, m_altitude);
+@@ -265,8 +265,10 @@ void GpxParser::Pop(std::string_view tag)
+       {
+         m_line.emplace_back(p, m_altitude);
  
--      if (!m_timestamps.empty() && m_timestamp != base::INVALID_TIME_STAMP)
--        ASSERT_LESS_OR_EQUAL(m_timestamps.back(), m_timestamp, ());
-+      if (!m_timestamps.empty() && m_timestamp != base::INVALID_TIME_STAMP && m_timestamps.back() > m_timestamp)
-+        LOG(LWARNING, ("Out-of-order gpx timestamp:", m_timestamps.back(), ">", m_timestamp));
-       m_timestamps.emplace_back(m_timestamp);
-     }
+-        if (!m_timestamps.empty() && m_timestamp != base::INVALID_TIME_STAMP)
+-          ASSERT_LESS_OR_EQUAL(m_timestamps.back(), m_timestamp, ());
++        // ARVAIR: out-of-order timestamps (seen in real TET/GPX exports) only log a warning,
++        // the debug ASSERT used to crash the import.
++        if (!m_timestamps.empty() && m_timestamp != base::INVALID_TIME_STAMP && m_timestamps.back() > m_timestamp)
++          LOG(LWARNING, ("Out-of-order gpx timestamp:", m_timestamps.back(), ">", m_timestamp));
+         m_timestamps.emplace_back(m_timestamp);
+       }
  
 diff --git a/libs/map/framework.cpp b/libs/map/framework.cpp
-index d8726a0..0c7efca 100644
+index 5b7e3978..900f1bb4 100644
 --- a/libs/map/framework.cpp
 +++ b/libs/map/framework.cpp
-@@ -23,6 +23,7 @@
- #include "storage/storage_helpers.hpp"
+@@ -22,6 +22,7 @@
  
+ #include "drape_frontend/clip_splines_builder.hpp"
  #include "drape_frontend/color_constants.hpp"
 +#include "drape_frontend/drape_engine_params.hpp"
  #include "drape_frontend/gps_track_point.hpp"
  #include "drape_frontend/relations_draw_info.hpp"
  #include "drape_frontend/tile_key.hpp"
-@@ -245,6 +246,32 @@ void Framework::OnCompassUpdate(CompassInfo const & info)
+@@ -249,6 +250,32 @@ void Framework::OnCompassUpdate(CompassInfo const & info)
      m_drapeEngine->SetCompassInfo(rInfo);
  }
  
@@ -2046,7 +2195,7 @@ index d8726a0..0c7efca 100644
  void Framework::SwitchMyPositionNextMode()
  {
    if (m_drapeEngine != nullptr)
-@@ -1789,11 +1816,10 @@ void Framework::CreateDrapeEngine(ref_ptr<dp::GraphicsContextFactory> contextFac
+@@ -2062,11 +2089,10 @@ void Framework::CreateDrapeEngine(ref_ptr<dp::GraphicsContextFactory> contextFac
    auto const transitSchemeEnabled = LoadTransitSchemeEnabled();
    m_transitManager.EnableTransitSchemeMode(transitSchemeEnabled);
  
@@ -2062,7 +2211,7 @@ index d8726a0..0c7efca 100644
  
    benchmark::RunGraphicsBenchmark(this);
  }
-@@ -2896,6 +2922,17 @@ void Framework::Load3dMode(bool & allow3d, bool & allow3dBuildings)
+@@ -3164,6 +3190,17 @@ void Framework::Load3dMode(bool & allow3d, bool & allow3dBuildings)
      allow3dBuildings = true;
  }
  
@@ -2081,10 +2230,10 @@ index d8726a0..0c7efca 100644
  {
    bool isLargeSize = false;
 diff --git a/libs/map/framework.hpp b/libs/map/framework.hpp
-index 8c494e0..9ea3569 100644
+index 67b3e7f4..5092a2fb 100644
 --- a/libs/map/framework.hpp
 +++ b/libs/map/framework.hpp
-@@ -390,6 +390,8 @@ public:
+@@ -426,6 +426,8 @@ public:
    void OnLocationUpdate(location::GpsInfo const & info);
    void OnCompassUpdate(location::CompassInfo const & info);
    void SwitchMyPositionNextMode();
@@ -2093,7 +2242,7 @@ index 8c494e0..9ea3569 100644
    /// Should be set before Drape initialization. Guarantees that fn is called in main thread context.
    void SetMyPositionModeListener(location::TMyPositionModeChanged && fn);
  
-@@ -699,6 +701,14 @@ public:
+@@ -748,6 +750,14 @@ public:
    static void Save3dMode(bool allow3d, bool allow3dBuildings);
    static void Load3dMode(bool & allow3d, bool & allow3dBuildings);
  

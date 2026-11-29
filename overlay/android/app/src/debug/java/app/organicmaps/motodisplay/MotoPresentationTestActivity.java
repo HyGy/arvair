@@ -94,7 +94,7 @@ public class MotoPresentationTestActivity extends AppCompatActivity implements M
       return;
     }
 
-    MapView mapView = new MapView(this, DisplayType.Device);
+    MapView mapView = new MapView(this);
     LocationHelper locationHelper = MwmApplication.from(this).getLocationHelper();
     mMapController = new MapController(mapView, locationHelper, this, null, false);
     getLifecycle().addObserver(mMapController);

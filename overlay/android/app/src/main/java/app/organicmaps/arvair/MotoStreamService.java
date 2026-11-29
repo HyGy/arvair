@@ -8,6 +8,11 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
+import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.net.wifi.p2p.WifiP2pManager;
 import android.os.Build;
@@ -34,6 +39,9 @@ import java.net.Socket;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONObject;
 
@@ -181,6 +189,20 @@ public class MotoStreamService extends Service implements DisplayChangedListener
 
     private static final long CONNECTION_TIMEOUT_MS = 6000L;
     private volatile long lastActivityAt = 0L;
+    // True once ANY real traffic has arrived from the motorcycle in the current session. The
+    // handshake itself also primes lastActivityAt (so the watchdog gives the dashboard time to
+    // connect back), but that is not real data - without this flag the first watchdog tick
+    // logged a misleading "Connection restored" even when the motorcycle never connected back.
+    private volatile boolean motorDataSeen = false;
+
+    // Called wherever real traffic from the motorcycle is received.
+    private void markMotorActivity() {
+        lastActivityAt = System.currentTimeMillis();
+        if (!motorDataSeen) {
+            motorDataSeen = true;
+            logElapsed("First data received from the motorcycle");
+        }
+    }
 
     // If the connection stays continuously "dead" for this long (e.g. the dashboard lost
     // power), don't wait silently forever - automatically stop the stream and hand the phone's
@@ -334,11 +356,18 @@ public class MotoStreamService extends Service implements DisplayChangedListener
                 if (l != null) l.onConnectionLive(live);
                 if (!live) {
                     deadSince = System.currentTimeMillis();
-                    log("Connection to the motorcycle lost - waiting to reconnect...");
+                    if (motorDataSeen) {
+                        log("Connection to the motorcycle lost - waiting to reconnect...");
+                    } else {
+                        log("No data from the motorcycle since the handshake - it has not connected"
+                            + " back to any of the phone's ports (PXC/ctrl/data)");
+                    }
                     updateNotification(getString(app.organicmaps.R.string.moto_notification_connection_lost));
                 } else {
                     deadSince = 0L;
-                    log("Connection restored");
+                    // The first live tick right after the handshake is only the handshake's own
+                    // grace period, not a restored connection - don't log it as one.
+                    if (motorDataSeen) log("Connection restored");
                 }
             }
             if (!live && deadSince > 0
@@ -413,6 +442,8 @@ public class MotoStreamService extends Service implements DisplayChangedListener
         // comment in Framework.java/framework.cpp. Only active towards the dashboard; the
         // phone's own map (see onDisplayChangedToDevice() below) keeps the default size.
         Framework.nativeSetCustomArrow3dScale(0.6f);
+        // Map labels: user-selectable text size on the dashboard (MotoDisplaySettings).
+        Framework.nativeSetFontScaleFactor(MotoDisplaySettings.getTextScale(this));
         mapPresentation.showMap(() -> {
             logElapsed("Switch complete: dashboard display active (live map)");
             updateNotification(getString(app.organicmaps.R.string.moto_notification_live_stream, encW + "x" + encH));
@@ -435,6 +466,7 @@ public class MotoStreamService extends Service implements DisplayChangedListener
         // see the MotoMapPresentation file-header comment on why the Surface's producer must
         // stay stable for the entire session.
         Framework.nativeResetCustomArrow3d();
+        Framework.nativeSetFontScaleFactor(1.0);
         mapPresentation.showHud(() -> {
             log("Switched: phone is free (HUD on motorcycle)");
             updateNotification(getString(app.organicmaps.R.string.moto_notification_phone_mode));
@@ -515,6 +547,8 @@ public class MotoStreamService extends Service implements DisplayChangedListener
         motorIp = ip;
         connectStartElapsedMs = connectStartElapsedMsParam;
         logElapsed("Motorcycle IP: " + motorIp + " - stream pipeline starting");
+        logDeviceAndNetworkInfo();
+        startNetworkWatch();
         running = true;
         sServiceRunning = true;
         // While this stream is actively running, the native engine must NOT go into
@@ -612,8 +646,8 @@ public class MotoStreamService extends Service implements DisplayChangedListener
             }
 
             // 2. Port 10930 handshake with the motorcycle
-            log("Handshake: " + ip + ":" + HANDSHAKE_PORT + " (packageName=" + CLIENT_PACKAGE + ") ...");
-            if (!doHandshake(ip)) {
+            motorDataSeen = false;
+            if (!doHandshakeWithRetry(ip)) {
                 log("Handshake failed - motorcycle rejected it");
                 stopAll();
                 stopSelf();
@@ -679,7 +713,8 @@ public class MotoStreamService extends Service implements DisplayChangedListener
                     }
                 }
             } catch (Exception e) {
-                if (running) Log.w(TAG, label + " ctrl-loop error: " + e.getMessage());
+                if (running) log(label + " ctrl accept-loop error (" + e.getClass().getSimpleName()
+                    + "): " + e.getMessage());
             }
         }, "ctrl-accept-" + label);
         t.start();
@@ -709,7 +744,8 @@ public class MotoStreamService extends Service implements DisplayChangedListener
                     }
                 }
             } catch (Exception e) {
-                if (running) Log.w(TAG, label + " data-loop error: " + e.getMessage());
+                if (running) log(label + " data accept-loop error (" + e.getClass().getSimpleName()
+                    + "): " + e.getMessage());
             }
         }, "data-accept-" + label);
         t.start();
@@ -785,7 +821,7 @@ public class MotoStreamService extends Service implements DisplayChangedListener
                     log("PXC: motorcycle closed the C2P connection (clean close)");
                     break;
                 }
-                lastActivityAt = System.currentTimeMillis();
+                markMotorActivity();
                 h = ByteBuffer.wrap(hdr).order(ByteOrder.LITTLE_ENDIAN);
                 pType  = h.getInt(0);
                 pTotal = h.getInt(4);
@@ -955,7 +991,7 @@ public class MotoStreamService extends Service implements DisplayChangedListener
             log("PXC P2C <- reply (" + context + "): type=0x" + Integer.toHexString(pType)
                 + " len=" + bodyLen + " body=" + preview);
         }
-        lastActivityAt = System.currentTimeMillis();
+        markMotorActivity();
         return true;
     }
 
@@ -1088,7 +1124,152 @@ public class MotoStreamService extends Service implements DisplayChangedListener
         out.flush();
     }
 
+    // ─── Device / network diagnostics ────────────────────────────────────────
+    //
+    // Riders report connection problems from the road with just the motocarbit.log, so the
+    // log itself should answer the usual first questions (phone model, Android version, app
+    // build, was the phone on another WiFi / mobile data / a VPN?) and show whether any
+    // network came or went during the session - the prime suspect for the ECONNABORTED
+    // handshake failures (see doHandshakeWithRetry()). Needs only ACCESS_NETWORK_STATE.
+
+    private ConnectivityManager.NetworkCallback networkWatch;
+    private ConnectivityManager.NetworkCallback defaultNetworkWatch;
+    private final Map<Network, String> knownNetworks = new ConcurrentHashMap<>();
+
+    private void logDeviceAndNetworkInfo() {
+        log("Device: " + Build.MANUFACTURER + " " + Build.MODEL + " (" + Build.DEVICE + "), Android "
+            + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")"
+            + (Build.VERSION.SDK_INT >= 23 ? ", security patch " + Build.VERSION.SECURITY_PATCH : "")
+            + ", app " + app.organicmaps.BuildConfig.VERSION_NAME
+            + " (" + app.organicmaps.BuildConfig.VERSION_CODE + ")"
+            + ", Organic Maps base " + app.organicmaps.BuildConfig.ORGANIC_MAPS_BASE);
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            Network def = Build.VERSION.SDK_INT >= 23 ? cm.getActiveNetwork() : null;
+            StringBuilder sb = new StringBuilder("Phone networks at connect: ");
+            Network[] all = cm.getAllNetworks();
+            if (all.length == 0) sb.append("(none)");
+            knownNetworks.clear();
+            for (Network n : all) {
+                String d = describeNetwork(cm, n);
+                knownNetworks.put(n, d);
+                sb.append(d);
+                if (n.equals(def)) sb.append(" [default]");
+                sb.append("; ");
+            }
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+            if (wm != null) sb.append("phone 5GHz supported=").append(wm.is5GHzBandSupported());
+            log(sb.toString());
+        } catch (Exception e) {
+            log("Network info unavailable (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+        }
+    }
+
+    // e.g. "#105 WiFi 5180MHz", "#106 Mobile", "#107 VPN", "(no-internet)" if not validated
+    private static String describeNetwork(ConnectivityManager cm, Network n) {
+        NetworkCapabilities c = cm.getNetworkCapabilities(n);
+        if (c == null) return "#" + n + " ?";
+        StringBuilder sb = new StringBuilder("#").append(n).append(' ');
+        boolean any = false;
+        if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN))       { sb.append("VPN ");      any = true; }
+        if (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI))      { sb.append("WiFi ");     any = true; }
+        if (c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR))  { sb.append("Mobile ");   any = true; }
+        if (c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))  { sb.append("Ethernet "); any = true; }
+        if (c.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)) { sb.append("BT ");       any = true; }
+        if (!any) sb.append("other ");
+        if (Build.VERSION.SDK_INT >= 29 && c.getTransportInfo() instanceof WifiInfo) {
+            int f = ((WifiInfo) c.getTransportInfo()).getFrequency();
+            if (f > 0) sb.append(f).append("MHz ");
+        }
+        if (Build.VERSION.SDK_INT >= 23
+            && !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) sb.append("(no-internet)");
+        return sb.toString().trim();
+    }
+
+    private void startNetworkWatch() {
+        stopNetworkWatch();
+        try {
+            ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+            // The default request only matches non-VPN internet networks - widen it so VPNs
+            // and internet-less networks (e.g. a hotspot without uplink) show up too.
+            NetworkRequest req = new NetworkRequest.Builder()
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build();
+            final Set<Network> initial = new java.util.HashSet<>(knownNetworks.keySet());
+            networkWatch = new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network n) {
+                    // Registration replays the already existing networks - those were logged
+                    // in the snapshot above, only report genuinely new ones.
+                    if (initial.remove(n)) return;
+                    String d = describeNetwork(cm, n);
+                    knownNetworks.put(n, d);
+                    logElapsed("Phone network UP: " + d);
+                }
+                @Override public void onLost(Network n) {
+                    initial.remove(n);
+                    String d = knownNetworks.remove(n);
+                    logElapsed("Phone network LOST: " + (d != null ? d : "#" + n));
+                }
+            };
+            if (Build.VERSION.SDK_INT >= 26) cm.registerNetworkCallback(req, networkWatch, mainHandler);
+            else cm.registerNetworkCallback(req, networkWatch);
+            if (Build.VERSION.SDK_INT >= 26) {
+                defaultNetworkWatch = new ConnectivityManager.NetworkCallback() {
+                    private boolean first = true;
+                    @Override public void onAvailable(Network n) {
+                        if (first) { first = false; return; } // the current default, already logged
+                        logElapsed("Phone default network changed to " + describeNetwork(cm, n));
+                    }
+                };
+                cm.registerDefaultNetworkCallback(defaultNetworkWatch, mainHandler);
+            }
+        } catch (Exception e) {
+            log("Network watch unavailable (" + e.getClass().getSimpleName() + "): " + e.getMessage());
+        }
+    }
+
+    private void stopNetworkWatch() {
+        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
+        for (ConnectivityManager.NetworkCallback cb : new ConnectivityManager.NetworkCallback[] {
+                 networkWatch, defaultNetworkWatch}) {
+            if (cb == null || cm == null) continue;
+            try { cm.unregisterNetworkCallback(cb); } catch (Exception ignored) {}
+        }
+        networkWatch = defaultNetworkWatch = null;
+    }
+
     // ─── Port 10930 handshake ─────────────────────────────────────────────────
+
+    private static final int  HANDSHAKE_MAX_ATTEMPTS  = 5;
+    private static final long HANDSHAKE_RETRY_BASE_MS = 500L;
+
+    // Field report (2026-11-29, another rider's dashboard): the handshake connect failed
+    // with ECONNABORTED ("Software caused connection abort") only ~20 ms after the WiFi
+    // Direct group came up, and the session was stopped on the spot; a manual retry 15 s
+    // later went through. ECONNABORTED is raised by the PHONE's own network stack (the
+    // dashboard refusing would be ECONNREFUSED) - typically Android tearing sockets down
+    // while the interfaces/routes are still settling right after the P2P link appears. So
+    // transient connect-level failures are retried with a short, growing back-off instead of
+    // giving up. A protocol-level rejection (doHandshake() returning false) is NOT retried.
+    private boolean doHandshakeWithRetry(String ip) throws Exception {
+        for (int attempt = 1; ; attempt++) {
+            log("Handshake: " + ip + ":" + HANDSHAKE_PORT + " (packageName=" + CLIENT_PACKAGE
+                + ", attempt " + attempt + "/" + HANDSHAKE_MAX_ATTEMPTS + ") ...");
+            try {
+                return doHandshake(ip);
+            } catch (java.net.SocketException e) {
+                // ConnectException / NoRouteToHostException are SocketException subclasses;
+                // a connect timeout (SocketTimeoutException) is NOT, and already waited 5 s.
+                if (!running || attempt >= HANDSHAKE_MAX_ATTEMPTS) throw e;
+                long delay = HANDSHAKE_RETRY_BASE_MS * attempt;
+                log("Handshake attempt " + attempt + " failed (" + e.getClass().getSimpleName()
+                    + "): " + e.getMessage() + " - retrying in " + delay + " ms");
+                Thread.sleep(delay);
+                if (!running) throw e;
+            }
+        }
+    }
 
     private boolean doHandshake(String ip) throws Exception {
         try (Socket s = new Socket()) {
@@ -1152,7 +1333,7 @@ public class MotoStreamService extends Service implements DisplayChangedListener
 
                 while (running) {
                     if (!readFully(in, header, 8)) break;
-                    lastActivityAt = System.currentTimeMillis();
+                    markMotorActivity();
                     ByteBuffer hdr = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
                     short cmd     = hdr.getShort(0);
                     short bodyLen = hdr.getShort(2);
@@ -1459,7 +1640,7 @@ public class MotoStreamService extends Service implements DisplayChangedListener
                         log("Data channel: motorcycle closed the connection");
                         break;
                     }
-                    lastActivityAt = System.currentTimeMillis();
+                    markMotorActivity();
                     ByteBuffer hdr = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN);
                     short cmdType = hdr.getShort(0);
                     short cmdLen  = hdr.getShort(2);
@@ -1696,6 +1877,7 @@ public class MotoStreamService extends Service implements DisplayChangedListener
         // every shutdown, so a fresh accept-loop can accept a connection again.
         ctrlStarted.set(false);
         dataStarted.set(false);
+        stopNetworkWatch();
         ctrlSocket = dataSocket = null;
         ctrlServer = dataServer = pxcServer = null;
         carCtrlServer = carDataServer = null;

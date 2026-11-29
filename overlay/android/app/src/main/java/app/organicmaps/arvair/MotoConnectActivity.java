@@ -257,6 +257,8 @@ public class MotoConnectActivity extends AppCompatActivity
         forceSoftwareEncoderSwitch.setOnCheckedChangeListener((btn, checked) ->
             prefs().edit().putBoolean(KEY_FORCE_SOFTWARE_ENCODER, checked).apply());
 
+        setupDisplaySettings();
+
         // Live field-test feedback (2026-07-18): developer testing with the local
         // motorcycle emulator (see the RIEJU Aventura Rally 307 working directory,
         // motor-emulator/) previously always required manually sending the DEBUG_CONNECT
@@ -1081,6 +1083,45 @@ public class MotoConnectActivity extends AppCompatActivity
             Log.e(TAG, "parseQueryParams", e);
         }
         return params;
+    }
+
+    // Motorcycle display settings (TODO.TXT 2026-11-29) - see MotoDisplaySettings.
+    private void setupDisplaySettings() {
+        final int zoomRange = MotoDisplaySettings.ZOOM_MAX - MotoDisplaySettings.ZOOM_MIN;
+        setupSeek(app.organicmaps.R.id.zoomOverviewSeek, app.organicmaps.R.id.zoomOverviewLabel,
+            zoomRange, MotoDisplaySettings.getZoomOverview(this) - MotoDisplaySettings.ZOOM_MIN,
+            p -> getString(app.organicmaps.R.string.moto_connect_zoom_overview_label, p + MotoDisplaySettings.ZOOM_MIN),
+            p -> MotoDisplaySettings.setZoomOverview(this, p + MotoDisplaySettings.ZOOM_MIN));
+        setupSeek(app.organicmaps.R.id.zoomNavigationSeek, app.organicmaps.R.id.zoomNavigationLabel,
+            zoomRange, MotoDisplaySettings.getZoomNavigation(this) - MotoDisplaySettings.ZOOM_MIN,
+            p -> getString(app.organicmaps.R.string.moto_connect_zoom_navigation_label, p + MotoDisplaySettings.ZOOM_MIN),
+            p -> MotoDisplaySettings.setZoomNavigation(this, p + MotoDisplaySettings.ZOOM_MIN));
+        final int[] steps = MotoDisplaySettings.TEXT_SCALE_STEPS;
+        int cur = 0;
+        for (int i = 0; i < steps.length; i++)
+            if (steps[i] == MotoDisplaySettings.getTextScalePct(this)) cur = i;
+        setupSeek(app.organicmaps.R.id.textScaleSeek, app.organicmaps.R.id.textScaleLabel,
+            steps.length - 1, cur,
+            p -> getString(app.organicmaps.R.string.moto_connect_text_scale_label, steps[p]),
+            p -> MotoDisplaySettings.setTextScalePct(this, steps[p]));
+    }
+
+    private void setupSeek(int seekId, int labelId, int max, int progress,
+                           java.util.function.IntFunction<String> label,
+                           java.util.function.IntConsumer save) {
+        android.widget.SeekBar seek = findViewById(seekId);
+        TextView labelView = findViewById(labelId);
+        seek.setMax(max);
+        seek.setProgress(progress);
+        labelView.setText(label.apply(progress));
+        seek.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar s, int p, boolean fromUser) {
+                labelView.setText(label.apply(p));
+                if (fromUser) save.accept(p);
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar s) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar s) {}
+        });
     }
 
     private SharedPreferences prefs() {

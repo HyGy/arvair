@@ -187,6 +187,48 @@
                 android:layout_height="wrap_content"/>
         </LinearLayout>
 
+        <!-- Motorcycle display settings (TODO.TXT 2026-11-29) - see MotoDisplaySettings:
+             the zoom levels of the "Overview"/"Navigation" buttons, and the text size of
+             the map labels + HUD texts on the motorcycle display. -->
+        <TextView
+            android:id="@+id/zoomOverviewLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:textSize="12sp"
+            android:textColor="#CCCCCC"/>
+
+        <SeekBar
+            android:id="@+id/zoomOverviewSeek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"/>
+
+        <TextView
+            android:id="@+id/zoomNavigationLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textSize="12sp"
+            android:textColor="#CCCCCC"/>
+
+        <SeekBar
+            android:id="@+id/zoomNavigationSeek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"/>
+
+        <TextView
+            android:id="@+id/textScaleLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:textSize="12sp"
+            android:textColor="#CCCCCC"/>
+
+        <SeekBar
+            android:id="@+id/textScaleSeek"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"/>
+
         <!-- Developer tool: makes the "Reconnect" button connect to the local
              motorcycle emulator (127.0.0.1) instead of a real WiFi Direct motorcycle -
              see MotoDebugBridge.java and the project's motor-emulator/ folder. ONLY
