@@ -164,7 +164,7 @@ index 55bf9eed..94a9821f 100644
          android:name="${applicationId}.ManageSpaceActivity"
          android:exported="true"
 diff --git a/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java b/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
-index bf1651c0..4a8cb955 100644
+index bf1651c0..afe044ba 100644
 --- a/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
 +++ b/android/app/src/main/java/app/organicmaps/MapPlaceholderActivity.java
 @@ -2,19 +2,32 @@ package app.organicmaps;
@@ -201,7 +201,7 @@ index bf1651c0..4a8cb955 100644
  
    @Override
    protected void onSafeCreate(@Nullable Bundle savedInstanceState)
-@@ -22,10 +35,167 @@ public class MapPlaceholderActivity extends BaseMwmFragmentActivity implements D
+@@ -22,10 +35,187 @@ public class MapPlaceholderActivity extends BaseMwmFragmentActivity implements D
      super.onSafeCreate(savedInstanceState);
      setContentView(R.layout.activity_map_placeholder);
  
@@ -218,6 +218,19 @@ index bf1651c0..4a8cb955 100644
 +    mConnectionWarning = findViewById(R.id.moto_connection_warning);
 +
      findViewById(R.id.btn_continue).setOnClickListener((unused) -> mDisplayManager.changeDisplay(DisplayType.Device));
++
++    // ARVAIR (user request 2026-11-30): Back used to just finish this placeholder, which
++    // sent the whole app to the background (there's no map Activity behind it while the
++    // dashboard owns the map). Now Back does the same as "Continue on the phone": the map
++    // comes back to the phone, the dashboard switches to the HUD.
++    getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
++      @Override
++      public void handleOnBackPressed()
++      {
++        AppLog.add("Back pressed on the dashboard placeholder - map back to the phone");
++        mDisplayManager.changeDisplay(DisplayType.Device);
++      }
++    });
 +
 +    // ARVAIR: the motorcycle's display isn't touch-capable, so the map shown on it has to
 +    // be controlled from here, on the phone, while this placeholder is visible.
@@ -243,6 +256,13 @@ index bf1651c0..4a8cb955 100644
 +    findViewById(R.id.btn_moto_zoom_navigation).setOnClickListener((unused) ->
 +        MotoDisplaySettings.zoomTo(
 +            MotoDisplaySettings.getZoomNavigation(this)));
++    // Dashboard text size, applied live (MotoStreamService.applyTextScaleLive()).
++    final TextView textSizeLabel = findViewById(R.id.moto_text_size_label);
++    textSizeLabel.setText(getString(R.string.car_moto_text_size, MotoDisplaySettings.getTextScalePct(this)));
++    findViewById(R.id.btn_moto_text_smaller).setOnClickListener((unused) ->
++        textSizeLabel.setText(getString(R.string.car_moto_text_size, MotoDisplaySettings.stepTextScale(this, -1))));
++    findViewById(R.id.btn_moto_text_bigger).setOnClickListener((unused) ->
++        textSizeLabel.setText(getString(R.string.car_moto_text_size, MotoDisplaySettings.stepTextScale(this, +1))));
 +    mFollowButton = findViewById(R.id.btn_moto_follow);
 +    mFollowButton.setOnClickListener((unused) -> {
 +      LocationState.nativeSwitchToNextMode();
@@ -774,7 +794,7 @@ index e1c10b81..bd23d0d6 100644
    <androidx.fragment.app.FragmentContainerView
      android:id="@+id/search_container_fragment"
 diff --git a/android/app/src/main/res/layout/activity_map_placeholder.xml b/android/app/src/main/res/layout/activity_map_placeholder.xml
-index 45707d7f..5b99acdd 100644
+index 45707d7f..e8aca4ff 100644
 --- a/android/app/src/main/res/layout/activity_map_placeholder.xml
 +++ b/android/app/src/main/res/layout/activity_map_placeholder.xml
 @@ -4,15 +4,18 @@
@@ -812,7 +832,7 @@ index 45707d7f..5b99acdd 100644
          android:textAlignment="center"
          android:textAppearance="@style/TextAppearance.MaterialComponents.Headline4"
          android:textStyle="bold" />
-@@ -37,8 +41,126 @@
+@@ -37,8 +41,167 @@
          android:text="@string/car_used_on_the_car_screen"
          android:textAlignment="center"
          android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
@@ -890,8 +910,8 @@ index 45707d7f..5b99acdd 100644
 +        android:background="?redButtonBackground"
 +        android:textColor="#FFFFFF"
 +        android:drawableStart="@drawable/ic_link_off" />
-+  </LinearLayout>
-+
+   </LinearLayout>
+ 
 +  <!-- ARVAIR (TODO.TXT 2026-11-29): one-tap zoom presets for the motorcycle display -
 +       the two zoom levels are set in the ARVAIR settings (MotoDisplaySettings). -->
 +  <LinearLayout
@@ -919,8 +939,49 @@ index 45707d7f..5b99acdd 100644
 +        android:layout_weight="1"
 +        android:layout_marginStart="4dp"
 +        android:text="@string/car_moto_zoom_navigation" />
-   </LinearLayout>
- 
++  </LinearLayout>
++
++  <!-- ARVAIR: dashboard text size, applied LIVE (map labels + HUD) - user request
++       2026-11-30: no disconnect/reconnect just for a font size change. MUST exist in
++       BOTH layout variants (layout/ and layout-port/). -->
++  <LinearLayout
++      android:layout_width="match_parent"
++      android:layout_height="wrap_content"
++      android:layout_marginStart="32dp"
++      android:layout_marginEnd="32dp"
++      android:layout_marginTop="8dp"
++      android:gravity="center_vertical"
++      android:orientation="horizontal">
++
++    <Button
++        android:id="@+id/btn_moto_text_smaller"
++        style="@style/MwmWidget.Button"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:layout_marginEnd="4dp"
++        android:textSize="18sp"
++        android:text="A−" />
++
++    <TextView
++        android:id="@+id/moto_text_size_label"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:gravity="center"
++        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
++
++    <Button
++        android:id="@+id/btn_moto_text_bigger"
++        style="@style/MwmWidget.Button"
++        android:layout_width="0dp"
++        android:layout_height="wrap_content"
++        android:layout_weight="1"
++        android:layout_marginStart="4dp"
++        android:textSize="22sp"
++        android:text="A+" />
++  </LinearLayout>
++
 +  <!-- ARVAIR: toggle between the 2D/3D (tilted) view of the map shown on the
 +       motorcycle's display - see MapPlaceholderActivity.toggle3d(), which calls the
 +       native Framework.nativeSet3dMode(). Its own row, because the row above
@@ -939,7 +1000,7 @@ index 45707d7f..5b99acdd 100644
    <Button
        android:id="@+id/btn_continue"
        style="@style/MwmWidget.Button.Accent"
-@@ -46,6 +168,6 @@
+@@ -46,6 +209,6 @@
        android:layout_height="wrap_content"
        android:layout_marginEnd="32dp"
        android:layout_marginStart="32dp"
@@ -999,7 +1060,7 @@ index ad3fac1b..5a00df37 100644
    <androidx.constraintlayout.widget.ConstraintLayout
      android:id="@+id/map_buttons_inner_right"
 diff --git a/android/app/src/main/res/values-de/strings.xml b/android/app/src/main/res/values-de/strings.xml
-index c1e20425..c79283d5 100644
+index c1e20425..943b5317 100644
 --- a/android/app/src/main/res/values-de/strings.xml
 +++ b/android/app/src/main/res/values-de/strings.xml
 @@ -914,6 +914,77 @@
@@ -1080,7 +1141,7 @@ index c1e20425..c79283d5 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Auf der Karte auswählen</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -951,4 +1022,30 @@
+@@ -951,4 +1022,31 @@
      <string name="transit_type_train">Zug</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Straßenbahn</string>
@@ -1088,7 +1149,8 @@ index c1e20425..c79283d5 100644
 +    <string name="car_moto_zoom_navigation">Navigation</string>
 +    <string name="moto_connect_zoom_overview_label">Zoomstufe der Übersicht-Taste: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Zoomstufe der Navigation-Taste: %1$d</string>
-+    <string name="moto_connect_text_scale_label">Schriftgröße auf dem Motorrad-Display: %1$d%% (Kartenbeschriftungen + HUD, ab der nächsten Verbindung)</string>
++    <string name="car_moto_text_size">Schrift: %1$d%%</string>
++    <string name="moto_connect_text_scale_label">Schriftgröße auf dem Motorrad-Display: %1$d%% (Kartenbeschriftungen + HUD, sofort wirksam)</string>
 +    <!-- ARVAIR in-app update (ArvairUpdater) -->
 +    <string name="arvair_update_auto_label">Automatisch nach neuen Versionen suchen (einmal täglich)</string>
 +    <string name="arvair_update_check_now">Jetzt nach Updates suchen</string>
@@ -1112,7 +1174,7 @@ index c1e20425..c79283d5 100644
 +    <string name="arvair_update_install_failed">Die Installation ist fehlgeschlagen: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values-es/strings.xml b/android/app/src/main/res/values-es/strings.xml
-index 9bf7ba42..e0a471a7 100644
+index 9bf7ba42..1e588d0b 100644
 --- a/android/app/src/main/res/values-es/strings.xml
 +++ b/android/app/src/main/res/values-es/strings.xml
 @@ -921,6 +921,77 @@
@@ -1193,7 +1255,7 @@ index 9bf7ba42..e0a471a7 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Seleccionar en el mapa</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -958,4 +1029,30 @@
+@@ -958,4 +1029,31 @@
      <string name="transit_type_train">Tren</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Tranvía</string>
@@ -1201,7 +1263,8 @@ index 9bf7ba42..e0a471a7 100644
 +    <string name="car_moto_zoom_navigation">Navegación</string>
 +    <string name="moto_connect_zoom_overview_label">Nivel de zoom del botón Vista general: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Nivel de zoom del botón Navegación: %1$d</string>
-+    <string name="moto_connect_text_scale_label">Tamaño de texto en la pantalla de la moto: %1$d%% (etiquetas del mapa + HUD, desde la próxima conexión)</string>
++    <string name="car_moto_text_size">Texto: %1$d%%</string>
++    <string name="moto_connect_text_scale_label">Tamaño del texto en la pantalla de la moto: %1$d%% (etiquetas del mapa + HUD, se aplica al instante)</string>
 +    <!-- ARVAIR in-app update (ArvairUpdater) -->
 +    <string name="arvair_update_auto_label">Buscar nuevas versiones automáticamente (una vez al día)</string>
 +    <string name="arvair_update_check_now">Buscar actualizaciones ahora</string>
@@ -1225,7 +1288,7 @@ index 9bf7ba42..e0a471a7 100644
 +    <string name="arvair_update_install_failed">La instalación ha fallado: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values-hu/strings.xml b/android/app/src/main/res/values-hu/strings.xml
-index f9f2d458..17354f25 100644
+index f9f2d458..65d314a6 100644
 --- a/android/app/src/main/res/values-hu/strings.xml
 +++ b/android/app/src/main/res/values-hu/strings.xml
 @@ -768,6 +768,10 @@
@@ -1330,7 +1393,7 @@ index f9f2d458..17354f25 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Kiválasztás a térképen</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -952,4 +1033,30 @@
+@@ -952,4 +1033,31 @@
      <string name="transit_type_train">Vonat</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Villamos</string>
@@ -1338,7 +1401,8 @@ index f9f2d458..17354f25 100644
 +    <string name="car_moto_zoom_navigation">Navigációs</string>
 +    <string name="moto_connect_zoom_overview_label">Áttekintő gomb zoom-szintje: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Navigációs gomb zoom-szintje: %1$d</string>
-+    <string name="moto_connect_text_scale_label">Betűméret a motor kijelzőjén: %1$d%% (térképfeliratok + HUD, a következő csatlakozástól)</string>
++    <string name="car_moto_text_size">Betű: %1$d%%</string>
++    <string name="moto_connect_text_scale_label">Betűméret a motor kijelzőjén: %1$d%% (térképfeliratok + HUD, azonnal érvényes)</string>
 +    <!-- ARVAIR in-app update (ArvairUpdater) -->
 +    <string name="arvair_update_auto_label">Új verzió automatikus keresése (naponta egyszer)</string>
 +    <string name="arvair_update_check_now">Frissítés keresése most</string>
@@ -1362,7 +1426,7 @@ index f9f2d458..17354f25 100644
 +    <string name="arvair_update_install_failed">A telepítés nem sikerült: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values-it/strings.xml b/android/app/src/main/res/values-it/strings.xml
-index fb50a570..d74e491f 100644
+index fb50a570..f45839d5 100644
 --- a/android/app/src/main/res/values-it/strings.xml
 +++ b/android/app/src/main/res/values-it/strings.xml
 @@ -918,6 +918,77 @@
@@ -1443,7 +1507,7 @@ index fb50a570..d74e491f 100644
      <!-- Accessibility label of the icon-only button beside the search field, shown while choosing or replacing a route point; it opens a full-screen map picker with a crosshair -->
      <string name="choose_on_map">Scegli sulla mappa</string>
      <!-- Search field hint and full-screen map point picker title shown while choosing the starting point of a route. Kept short because shortcut and voice-search buttons narrow the field -->
-@@ -955,4 +1026,30 @@
+@@ -955,4 +1026,31 @@
      <string name="transit_type_train">Treno</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Tram</string>
@@ -1451,7 +1515,8 @@ index fb50a570..d74e491f 100644
 +    <string name="car_moto_zoom_navigation">Navigazione</string>
 +    <string name="moto_connect_zoom_overview_label">Livello di zoom del pulsante Panoramica: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Livello di zoom del pulsante Navigazione: %1$d</string>
-+    <string name="moto_connect_text_scale_label">Dimensione del testo sul display della moto: %1$d%% (etichette mappa + HUD, dalla prossima connessione)</string>
++    <string name="car_moto_text_size">Testo: %1$d%%</string>
++    <string name="moto_connect_text_scale_label">Dimensione del testo sul display della moto: %1$d%% (etichette della mappa + HUD, applicata subito)</string>
 +    <!-- ARVAIR in-app update (ArvairUpdater) -->
 +    <string name="arvair_update_auto_label">Cerca automaticamente nuove versioni (una volta al giorno)</string>
 +    <string name="arvair_update_check_now">Cerca aggiornamenti ora</string>
@@ -1475,7 +1540,7 @@ index fb50a570..d74e491f 100644
 +    <string name="arvair_update_install_failed">L\'installazione non è riuscita: %1$s</string>
  </resources>
 diff --git a/android/app/src/main/res/values/strings.xml b/android/app/src/main/res/values/strings.xml
-index 29d2acd8..72468113 100644
+index 29d2acd8..1945f3e4 100644
 --- a/android/app/src/main/res/values/strings.xml
 +++ b/android/app/src/main/res/values/strings.xml
 @@ -1,6 +1,17 @@
@@ -1607,7 +1672,7 @@ index 29d2acd8..72468113 100644
      <!-- Ask user to grant location permissions -->
      <string name="aa_location_permissions_request">Organic Maps needs location access. When it\'s safe, check the notification on your phone.</string>
      <!-- Notification title for permission request from AA. -->
-@@ -947,4 +1048,48 @@
+@@ -947,4 +1048,49 @@
      <string name="transit_type_train">Train</string>
      <!-- Spoken name of the tram (streetcar) transport type, read by screen readers before a line number on transit line badges (route summary and details). -->
      <string name="transit_type_tram">Tram</string>
@@ -1633,7 +1698,8 @@ index 29d2acd8..72468113 100644
 +    <string name="car_moto_zoom_navigation">Navigation</string>
 +    <string name="moto_connect_zoom_overview_label">Overview button zoom level: %1$d</string>
 +    <string name="moto_connect_zoom_navigation_label">Navigation button zoom level: %1$d</string>
-+    <string name="moto_connect_text_scale_label">Text size on the motorcycle display: %1$d%% (map labels + HUD, from the next connection)</string>
++    <string name="car_moto_text_size">Text: %1$d%%</string>
++    <string name="moto_connect_text_scale_label">Text size on the motorcycle display: %1$d%% (map labels + HUD, applied immediately)</string>
 +    <!-- ARVAIR in-app update (ArvairUpdater) -->
 +    <string name="arvair_update_auto_label">Check for new versions automatically (once a day)</string>
 +    <string name="arvair_update_check_now">Check for updates now</string>
@@ -2282,7 +2348,7 @@ index ec7633e4..57813425 100644
        }
  
 diff --git a/libs/map/framework.cpp b/libs/map/framework.cpp
-index 5b7e3978..900f1bb4 100644
+index 5b7e3978..411e69a6 100644
 --- a/libs/map/framework.cpp
 +++ b/libs/map/framework.cpp
 @@ -22,6 +22,7 @@
@@ -2360,6 +2426,30 @@ index 5b7e3978..900f1bb4 100644
  bool Framework::LoadLargeFontsSize()
  {
    bool isLargeSize = false;
+@@ -3185,6 +3222,7 @@ void Framework::SetLargeFontsSize(bool isLargeSize)
+ 
+ void Framework::SetFontScaleFactor(double scaleFactor)
+ {
++  LOG(LINFO, ("ARVAIR SetFontScaleFactor", scaleFactor, "old", m_fontScaleFactor, "engine", m_drapeEngine != nullptr));
+   if (m_fontScaleFactor == scaleFactor)
+     return;
+   m_fontScaleFactor = scaleFactor;
+@@ -3198,7 +3236,14 @@ void Framework::SetFontScaleFactor(double scaleFactor)
+   auto const resultScaleFactor = (isLargeSize ? kLargeFontsScaleFactor : 1.0) * m_fontScaleFactor;
+ 
+   m_drapeEngine->SetFontScaleFactor(resultScaleFactor);
+-  Invalidate();
++  // ARVAIR: the font scale is only read when a tile's text shapes are generated, so
++  // already generated tiles kept the old label size (only our own HUD texts grew -
++  // motorcycle test 2026-11-30). With Vulkan the tiles even survive the surface
++  // switch to the dashboard, and an InvalidateRect() of the visible area was not
++  // enough (verified with the motor emulator). Rebuild everything the way a map
++  // style switch does (all render groups + read manager), and re-layout user marks.
++  m_drapeEngine->UpdateMapStyle();
++  InvalidateUserMarks();
+ }
+ 
+ bool Framework::LoadTrafficEnabled()
 diff --git a/libs/map/framework.hpp b/libs/map/framework.hpp
 index 67b3e7f4..5092a2fb 100644
 --- a/libs/map/framework.hpp

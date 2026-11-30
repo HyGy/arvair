@@ -74,6 +74,19 @@ public final class MotoDisplaySettings
   public static void setTextScalePct(Context c, int pct)
   {
     prefs(c).edit().putInt(KEY_TEXT_SCALE_PCT, pct).apply();
+    MotoStreamService.applyTextScaleLive(c);
+  }
+
+  /** One step smaller (dir < 0) or bigger (dir > 0) on TEXT_SCALE_STEPS; returns the new %. */
+  public static int stepTextScale(Context c, int dir)
+  {
+    final int cur = getTextScalePct(c);
+    int idx = 0;
+    for (int i = 0; i < TEXT_SCALE_STEPS.length; i++)
+      if (TEXT_SCALE_STEPS[i] <= cur) idx = i;
+    idx = Math.max(0, Math.min(TEXT_SCALE_STEPS.length - 1, idx + Integer.signum(dir)));
+    setTextScalePct(c, TEXT_SCALE_STEPS[idx]);
+    return TEXT_SCALE_STEPS[idx];
   }
 
   public static float getTextScale(Context c)

@@ -71,7 +71,10 @@ above (sensitive connection details blurred out).
 - One-tap "Overview" / "Navigation" zoom presets for the dashboard's map,
   with both zoom levels adjustable in the ARVAIR settings.
 - Adjustable text size (100–200%) for the dashboard only — map labels and
-  HUD texts — without changing the phone's own map.
+  HUD texts — without changing the phone's own map. Applied live, with A−/A+
+  buttons on the phone's "connected" screen (no reconnect needed).
+- Back on the phone's "connected" screen brings the map back to the phone
+  (the dashboard switches to the HUD) instead of leaving the app.
 - The upstream Organic Maps version the build is based on is shown on the
   About screen and written to the connection log.
 - Built-in update check (once a day, never while streaming, can be switched
