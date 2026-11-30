@@ -105,6 +105,78 @@
         android:text="@string/car_moto_follow_mode" />
   </LinearLayout>
 
+  <!-- ARVAIR (TODO.TXT 2026-11-29): one-tap zoom presets for the motorcycle display -
+       the two zoom levels are set in the ARVAIR settings (MotoDisplaySettings).
+       MUST exist in BOTH layout variants (layout/ and layout-port/) -
+       MapPlaceholderActivity binds them unconditionally. -->
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="32dp"
+      android:layout_marginEnd="32dp"
+      android:layout_marginTop="8dp"
+      android:orientation="horizontal">
+
+    <Button
+        android:id="@+id/btn_moto_zoom_overview"
+        style="@style/MwmWidget.Button"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginEnd="4dp"
+        android:text="@string/car_moto_zoom_overview" />
+
+    <Button
+        android:id="@+id/btn_moto_zoom_navigation"
+        style="@style/MwmWidget.Button"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="4dp"
+        android:text="@string/car_moto_zoom_navigation" />
+  </LinearLayout>
+
+  <!-- ARVAIR: dashboard text size, applied LIVE (map labels + HUD) - user request
+       2026-11-30: no disconnect/reconnect just for a font size change. MUST exist in
+       BOTH layout variants (layout/ and layout-port/). -->
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="32dp"
+      android:layout_marginEnd="32dp"
+      android:layout_marginTop="8dp"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+    <Button
+        android:id="@+id/btn_moto_text_smaller"
+        style="@style/MwmWidget.Button"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginEnd="4dp"
+        android:textSize="18sp"
+        android:text="A−" />
+
+    <TextView
+        android:id="@+id/moto_text_size_label"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
+
+    <Button
+        android:id="@+id/btn_moto_text_bigger"
+        style="@style/MwmWidget.Button"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="4dp"
+        android:textSize="22sp"
+        android:text="A+" />
+  </LinearLayout>
+
   <!-- Disconnect - its own, full-width row (fits well here in portrait mode). -->
   <Button
       android:id="@+id/btn_moto_disconnect"

@@ -51,10 +51,12 @@ final class MotoMapPresentation implements MapRenderingListener {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     // Text-size multiplier for the HUD/overlay texts (MotoDisplaySettings, user setting).
-    // Read once per stream session in openOnMainThreadImpl() - a change in the settings
-    // takes effect from the next connection. The big HUD speed digits are capped at 1.25x,
-    // because they already fill ~42% of the display height.
+    // Read when the Presentation opens, and changed LIVE via setTextScale() (user request
+    // 2026-11-30: no disconnect/reconnect just for a font size change). The big HUD speed
+    // digits are capped at 1.25x, because they already fill ~42% of the display height.
     private float textScale = 1f;
+    private int displayH;
+    @Nullable private android.graphics.drawable.Drawable mountainIcon;
 
     private VirtualDisplay virtualDisplay;
     private Presentation presentation;
@@ -174,6 +176,7 @@ final class MotoMapPresentation implements MapRenderingListener {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         textScale = MotoDisplaySettings.getTextScale(appContext);
+        displayH = h;
         hudLayout = buildHudView(appContext, w, h);
         root.addView(hudLayout, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -185,6 +188,7 @@ final class MotoMapPresentation implements MapRenderingListener {
         mapOverlay.setVisibility(View.GONE);
         root.addView(mapOverlay, new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        applyTextSizes();
 
         // clockView was already created above, in buildMapOverlay() - from here on it
         // updates on its own schedule, independent of video frame sending (see the
@@ -235,6 +239,35 @@ final class MotoMapPresentation implements MapRenderingListener {
         Log.i(TAG, "Motorcycle-display Presentation started (" + w + "x" + h + ")");
     }
 
+    // Changes the HUD/overlay text size live (any thread). The map labels are changed
+    // separately, via Framework.nativeSetFontScaleFactor() - see MotoStreamService.
+    void setTextScale(float scale) {
+        mainHandler.post(() -> {
+            textScale = scale;
+            applyTextSizes();
+        });
+    }
+
+    // All HUD/overlay text sizes in one place, as a fraction of the display height.
+    private void applyTextSizes() {
+        if (hudSpeedView == null || mapOverlaySpeedView == null) return; // not open / closed
+        final float h = displayH;
+        final int px = android.util.TypedValue.COMPLEX_UNIT_PX;
+        hudSpeedView.setTextSize(px, h * 0.42f * Math.min(textScale, 1.25f));
+        hudUnitView.setTextSize(px, h * 0.08f * textScale);
+        hudAltView.setTextSize(px, h * 0.08f * textScale);
+        hudNavArrowView.setTextSize(px, h * 0.11f * textScale);
+        hudNavDistView.setTextSize(px, h * 0.06f * textScale);
+        mapOverlaySpeedView.setTextSize(px, h * 0.075f * textScale);
+        mapOverlayAltView.setTextSize(px, h * 0.05f * textScale);
+        if (mountainIcon != null) {
+            int iconSize = (int) (h * 0.05f * textScale);
+            mountainIcon.setBounds(0, 0, iconSize, iconSize);
+            mapOverlayAltView.setCompoundDrawables(mountainIcon, null, null, null);
+        }
+        if (clockView != null) clockView.setTextSize(px, h * 0.055f * textScale);
+    }
+
     // Layout: speed large, centered (unit small below it), altitude top-right in small
     // text with an icon, navigation (arrow+distance) bottom-center - only if there's an
     // active route (in updateHud() we clear it when navArrow==null).
@@ -245,7 +278,6 @@ final class MotoMapPresentation implements MapRenderingListener {
         hudSpeedView = new TextView(ctx);
         hudSpeedView.setTextColor(Color.WHITE);
         hudSpeedView.setTypeface(Typeface.DEFAULT_BOLD);
-        hudSpeedView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.42f * Math.min(textScale, 1.25f));
         hudSpeedView.setGravity(Gravity.CENTER);
         hudSpeedView.setText("--");
         FrameLayout.LayoutParams speedLp = new FrameLayout.LayoutParams(
@@ -255,7 +287,6 @@ final class MotoMapPresentation implements MapRenderingListener {
         hudUnitView = new TextView(ctx);
         hudUnitView.setTextColor(Color.WHITE);
         hudUnitView.setText(appContext.getString(app.organicmaps.R.string.moto_hud_unit_kmh));
-        hudUnitView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.08f * textScale);
         FrameLayout.LayoutParams unitLp = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         unitLp.topMargin = (int) (h * 0.24f);
@@ -263,7 +294,6 @@ final class MotoMapPresentation implements MapRenderingListener {
 
         hudAltView = new TextView(ctx);
         hudAltView.setTextColor(Color.WHITE);
-        hudAltView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.08f * textScale);
         hudAltView.setVisibility(View.GONE);
         FrameLayout.LayoutParams altLp = new FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -274,7 +304,6 @@ final class MotoMapPresentation implements MapRenderingListener {
 
         hudNavArrowView = new TextView(ctx);
         hudNavArrowView.setTextColor(Color.WHITE);
-        hudNavArrowView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.11f * textScale);
         hudNavArrowView.setGravity(Gravity.CENTER);
         hudNavArrowView.setVisibility(View.GONE);
         FrameLayout.LayoutParams navArrowLp = new FrameLayout.LayoutParams(
@@ -285,7 +314,6 @@ final class MotoMapPresentation implements MapRenderingListener {
 
         hudNavDistView = new TextView(ctx);
         hudNavDistView.setTextColor(Color.WHITE);
-        hudNavDistView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.06f * textScale);
         hudNavDistView.setGravity(Gravity.CENTER);
         hudNavDistView.setVisibility(View.GONE);
         FrameLayout.LayoutParams navDistLp = new FrameLayout.LayoutParams(
@@ -325,7 +353,6 @@ final class MotoMapPresentation implements MapRenderingListener {
         mapOverlaySpeedView = new TextView(ctx);
         mapOverlaySpeedView.setTextColor(Color.WHITE);
         mapOverlaySpeedView.setTypeface(Typeface.DEFAULT_BOLD);
-        mapOverlaySpeedView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.075f * textScale);
         mapOverlaySpeedView.setShadowLayer(4f, 0f, 0f, 0xFF000000);
         mapOverlaySpeedView.setIncludeFontPadding(false);
         mapOverlaySpeedView.setText("-- km/h");
@@ -334,7 +361,6 @@ final class MotoMapPresentation implements MapRenderingListener {
         mapOverlayAltView = new TextView(ctx);
         mapOverlayAltView.setTextColor(Color.WHITE);
         mapOverlayAltView.setTypeface(Typeface.DEFAULT_BOLD);
-        mapOverlayAltView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.05f * textScale);
         mapOverlayAltView.setShadowLayer(4f, 0f, 0f, 0xFF000000);
         mapOverlayAltView.setIncludeFontPadding(false);
         // 2026-07-17: live field-test feedback - the earlier Unicode "⛰" character
@@ -342,13 +368,10 @@ final class MotoMapPresentation implements MapRenderingListener {
         // A custom vector drawing (a real, 2-3-peak mountain-range silhouette) as a
         // compound drawable, sized to match the text height - more reliable than a font
         // glyph.
-        android.graphics.drawable.Drawable mountainIcon =
+        mountainIcon =
             androidx.core.content.ContextCompat.getDrawable(ctx, app.organicmaps.R.drawable.ic_moto_mountain);
         if (mountainIcon != null) {
-            int iconSize = (int) (h * 0.05f * textScale);
-            mountainIcon = mountainIcon.mutate();
-            mountainIcon.setBounds(0, 0, iconSize, iconSize);
-            mapOverlayAltView.setCompoundDrawables(mountainIcon, null, null, null);
+            mountainIcon = mountainIcon.mutate(); // sized in applyTextSizes()
             mapOverlayAltView.setCompoundDrawablePadding((int) (w * 0.01f));
         }
         mapOverlayAltView.setVisibility(View.GONE);
@@ -372,7 +395,6 @@ final class MotoMapPresentation implements MapRenderingListener {
         clockView.setTextColor(Color.WHITE);
         clockView.setTypeface(Typeface.DEFAULT_BOLD);
         // 2026-07-17: 0.09 -> 0.055 per live field-test feedback (was too big).
-        clockView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, h * 0.055f * textScale);
         clockView.setGravity(Gravity.CENTER);
         clockView.setText("--:--");
         GradientDrawable clockBg = new GradientDrawable();

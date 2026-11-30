@@ -182,6 +182,22 @@ public class MotoStreamService extends Service implements DisplayChangedListener
         return sInstance != null;
     }
 
+    // Applies the dashboard text size (MotoDisplaySettings) LIVE to a running stream -
+    // HUD/overlay texts always, map labels only while the dashboard shows the map (the
+    // phone's own map keeps 1.0, see onDisplayChangedToDevice()). User request
+    // 2026-11-30: no disconnect/reconnect just for a font size change.
+    public static void applyTextScaleLive(Context context) {
+        final MotoStreamService s = sInstance;
+        if (s == null) return;
+        final float scale = MotoDisplaySettings.getTextScale(context);
+        s.mainHandler.post(() -> {
+            if (s.mapPresentation != null) s.mapPresentation.setTextScale(scale);
+            if (s.mDisplayManager != null && s.mDisplayManager.isCarDisplayUsed())
+                Framework.nativeSetFontScaleFactor(scale);
+            s.log("Dashboard text scale changed live: " + scale);
+        });
+    }
+
     public static void setConnectionListener(ConnectionListener listener) {
         sConnectionListener = listener;
         if (listener != null) listener.onConnectionLive(sLastConnectionLive);
@@ -443,7 +459,9 @@ public class MotoStreamService extends Service implements DisplayChangedListener
         // phone's own map (see onDisplayChangedToDevice() below) keeps the default size.
         Framework.nativeSetCustomArrow3dScale(0.6f);
         // Map labels: user-selectable text size on the dashboard (MotoDisplaySettings).
-        Framework.nativeSetFontScaleFactor(MotoDisplaySettings.getTextScale(this));
+        float textScale = MotoDisplaySettings.getTextScale(this);
+        log("Dashboard text scale: " + textScale);
+        Framework.nativeSetFontScaleFactor(textScale);
         mapPresentation.showMap(() -> {
             logElapsed("Switch complete: dashboard display active (live map)");
             updateNotification(getString(app.organicmaps.R.string.moto_notification_live_stream, encW + "x" + encH));
