@@ -768,220 +768,267 @@ index e1c10b81..bd23d0d6 100644
    <androidx.fragment.app.FragmentContainerView
      android:id="@+id/search_container_fragment"
 diff --git a/android/app/src/main/res/layout/activity_map_placeholder.xml b/android/app/src/main/res/layout/activity_map_placeholder.xml
-index 45707d7f..e8aca4ff 100644
+index 45707d7f..2a9a31f6 100644
 --- a/android/app/src/main/res/layout/activity_map_placeholder.xml
 +++ b/android/app/src/main/res/layout/activity_map_placeholder.xml
-@@ -4,15 +4,18 @@
+@@ -1,51 +1,219 @@
+ <?xml version="1.0" encoding="utf-8"?>
+-<LinearLayout
++<!-- ARVAIR: LANDSCAPE variant of the dashboard placeholder (layout-port/ has the portrait
++     one). Bike test 2026-12-01: the single tall column didn't fit in landscape, so here it
++     is split into two columns - left: status (smaller icon, title, warning, "Continue on
++     the phone"), right: the map controls. The ScrollView is only a safety net for very
++     small screens. Every view id MUST exist in BOTH layout variants. -->
++<ScrollView
+   xmlns:android="http://schemas.android.com/apk/res/android"
++  xmlns:app="http://schemas.android.com/apk/res-auto"
++  xmlns:tools="http://schemas.android.com/tools"
    android:layout_width="match_parent"
    android:layout_height="match_parent"
-   xmlns:app="http://schemas.android.com/apk/res-auto"
-+  xmlns:tools="http://schemas.android.com/tools"
+-  xmlns:app="http://schemas.android.com/apk/res-auto"
    android:background="?windowBackgroundForced"
-   android:gravity="center"
-   android:orientation="vertical">
- 
-   <androidx.appcompat.widget.AppCompatImageView
+-  android:gravity="center"
+-  android:orientation="vertical">
+-
+-  <androidx.appcompat.widget.AppCompatImageView
 -      android:layout_width="wrap_content"
 -      android:layout_height="wrap_content"
-+      android:layout_width="96dp"
-+      android:layout_height="96dp"
-       android:layout_margin="32dp"
+-      android:layout_margin="32dp"
 -      app:srcCompat="@drawable/ic_car_connected" />
-+      android:padding="22dp"
-+      android:background="@drawable/bg_badge_accent"
-+      app:srcCompat="@drawable/ic_moto_connected" />
++  android:fitsSystemWindows="true"
++  android:fillViewport="true">
  
    <LinearLayout
        android:layout_width="match_parent"
-@@ -23,10 +26,11 @@
-       android:orientation="vertical">
- 
-     <TextView
-+        android:id="@+id/moto_placeholder_title"
-         android:layout_width="wrap_content"
-         android:layout_height="wrap_content"
-         android:layout_marginBottom="8dp"
--        android:text="@string/aa_connected_title"
-+        android:text="@string/moto_placeholder_title"
-         android:textAlignment="center"
-         android:textAppearance="@style/TextAppearance.MaterialComponents.Headline4"
-         android:textStyle="bold" />
-@@ -37,8 +41,167 @@
-         android:text="@string/car_used_on_the_car_screen"
-         android:textAlignment="center"
-         android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
-+
-+    <TextView
-+        android:id="@+id/moto_connection_warning"
-+        android:layout_width="wrap_content"
-+        android:layout_height="wrap_content"
-+        android:layout_marginTop="12dp"
-+        android:text="@string/moto_connection_lost"
-+        android:textAlignment="center"
-+        android:textColor="#FFC107"
-+        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
-+        android:visibility="gone"
-+        tools:visibility="visible" />
-+  </LinearLayout>
-+
-+  <!-- ARVAIR: the motorcycle's display isn't touch-capable, so it has to be possible
-+       to control its map from here, on the phone - zoom and follow/heading-mode
-+       switching are the most important, so they ended up here. Live field-test feedback
-+       (2026-07-17): the - and + buttons should sit next to each other, the follow
-+       button should always show what it will switch TO (see
-+       MapPlaceholderActivity.updateFollowButtonLabel()), and a disconnect button goes
-+       on the right edge too. -->
-+  <LinearLayout
-+      android:layout_width="match_parent"
-+      android:layout_height="wrap_content"
-+      android:layout_marginStart="32dp"
-+      android:layout_marginEnd="32dp"
-+      android:layout_marginTop="24dp"
-+      android:orientation="horizontal">
-+
-+    <Button
-+        android:id="@+id/btn_moto_zoom_out"
-+        style="@style/MwmWidget.Button.Accent"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:layout_marginEnd="4dp"
-+        android:textSize="20sp"
-+        android:text="—" />
-+
-+    <Button
-+        android:id="@+id/btn_moto_zoom_in"
-+        style="@style/MwmWidget.Button.Accent"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:layout_marginStart="4dp"
-+        android:layout_marginEnd="4dp"
-+        android:textSize="20sp"
-+        android:text="+" />
-+
-+    <Button
-+        android:id="@+id/btn_moto_follow"
-+        style="@style/MwmWidget.Button.Accent"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="2"
-+        android:layout_marginStart="4dp"
-+        android:layout_marginEnd="4dp"
-+        android:text="@string/car_moto_follow_mode" />
-+
-+    <Button
-+        android:id="@+id/btn_moto_disconnect"
-+        style="@style/MwmWidget.Button"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:layout_marginStart="4dp"
-+        android:gravity="center"
-+        android:paddingStart="12dp"
-+        android:paddingEnd="12dp"
-+        android:drawablePadding="8dp"
-+        android:background="?redButtonBackground"
-+        android:textColor="#FFFFFF"
-+        android:drawableStart="@drawable/ic_link_off" />
-   </LinearLayout>
- 
-+  <!-- ARVAIR (TODO.TXT 2026-11-29): one-tap zoom presets for the motorcycle display -
-+       the two zoom levels are set in the ARVAIR settings (MotoDisplaySettings). -->
-+  <LinearLayout
-+      android:layout_width="match_parent"
-+      android:layout_height="wrap_content"
-+      android:layout_marginStart="32dp"
-+      android:layout_marginEnd="32dp"
-+      android:layout_marginTop="8dp"
-+      android:orientation="horizontal">
-+
-+    <Button
-+        android:id="@+id/btn_moto_zoom_overview"
-+        style="@style/MwmWidget.Button"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:layout_marginEnd="4dp"
-+        android:text="@string/car_moto_zoom_overview" />
-+
-+    <Button
-+        android:id="@+id/btn_moto_zoom_navigation"
-+        style="@style/MwmWidget.Button"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:layout_marginStart="4dp"
-+        android:text="@string/car_moto_zoom_navigation" />
-+  </LinearLayout>
-+
-+  <!-- ARVAIR: dashboard text size, applied LIVE (map labels + HUD) - user request
-+       2026-11-30: no disconnect/reconnect just for a font size change. MUST exist in
-+       BOTH layout variants (layout/ and layout-port/). -->
-+  <LinearLayout
-+      android:layout_width="match_parent"
-+      android:layout_height="wrap_content"
-+      android:layout_marginStart="32dp"
-+      android:layout_marginEnd="32dp"
-+      android:layout_marginTop="8dp"
-+      android:gravity="center_vertical"
-+      android:orientation="horizontal">
-+
-+    <Button
-+        android:id="@+id/btn_moto_text_smaller"
-+        style="@style/MwmWidget.Button"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:layout_marginEnd="4dp"
-+        android:textSize="18sp"
-+        android:text="A−" />
-+
-+    <TextView
-+        android:id="@+id/moto_text_size_label"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:gravity="center"
-+        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
-+
-+    <Button
-+        android:id="@+id/btn_moto_text_bigger"
-+        style="@style/MwmWidget.Button"
-+        android:layout_width="0dp"
-+        android:layout_height="wrap_content"
-+        android:layout_weight="1"
-+        android:layout_marginStart="4dp"
-+        android:textSize="22sp"
-+        android:text="A+" />
-+  </LinearLayout>
-+
-+  <!-- ARVAIR: toggle between the 2D/3D (tilted) view of the map shown on the
-+       motorcycle's display - see MapPlaceholderActivity.toggle3d(), which calls the
-+       native Framework.nativeSet3dMode(). Its own row, because the row above
-+       (zoom+follow+disconnect) is already four elements - smaller buttons are easier
-+       to mis-tap in a vibrating motorcycle mount. -->
-+  <Button
-+      android:id="@+id/btn_moto_view_3d"
-+      style="@style/MwmWidget.Button"
-+      android:layout_width="match_parent"
-+      android:layout_height="wrap_content"
-+      android:layout_marginStart="32dp"
-+      android:layout_marginEnd="32dp"
-+      android:layout_marginTop="8dp"
-+      android:text="@string/car_moto_view_3d" />
-+
-   <Button
-       android:id="@+id/btn_continue"
-       style="@style/MwmWidget.Button.Accent"
-@@ -46,6 +209,6 @@
        android:layout_height="wrap_content"
-       android:layout_marginEnd="32dp"
-       android:layout_marginStart="32dp"
+-      android:layout_marginEnd="32dp"
+-      android:layout_marginStart="32dp"
+-      android:gravity="center"
+-      android:orientation="vertical">
++      android:gravity="center_vertical"
++      android:paddingStart="24dp"
++      android:paddingEnd="24dp"
++      android:paddingTop="12dp"
++      android:paddingBottom="12dp"
++      android:orientation="horizontal">
+ 
+-    <TextView
+-        android:layout_width="wrap_content"
++    <!-- Left column: status + back to the phone -->
++    <LinearLayout
++        android:layout_width="0dp"
+         android:layout_height="wrap_content"
+-        android:layout_marginBottom="8dp"
+-        android:text="@string/aa_connected_title"
+-        android:textAlignment="center"
+-        android:textAppearance="@style/TextAppearance.MaterialComponents.Headline4"
+-        android:textStyle="bold" />
+-
+-    <TextView
+-        android:layout_width="wrap_content"
++        android:layout_weight="2"
++        android:layout_marginEnd="16dp"
++        android:gravity="center"
++        android:orientation="vertical">
++
++      <androidx.appcompat.widget.AppCompatImageView
++          android:layout_width="56dp"
++          android:layout_height="56dp"
++          android:layout_marginBottom="8dp"
++          android:padding="12dp"
++          android:background="@drawable/bg_badge_accent"
++          app:srcCompat="@drawable/ic_moto_connected" />
++
++      <TextView
++          android:id="@+id/moto_placeholder_title"
++          android:layout_width="wrap_content"
++          android:layout_height="wrap_content"
++          android:layout_marginBottom="4dp"
++          android:text="@string/moto_placeholder_title"
++          android:textAlignment="center"
++          android:textAppearance="@style/TextAppearance.MaterialComponents.Headline5"
++          android:textStyle="bold" />
++
++      <TextView
++          android:layout_width="wrap_content"
++          android:layout_height="wrap_content"
++          android:text="@string/car_used_on_the_car_screen"
++          android:textAlignment="center"
++          android:textAppearance="@style/TextAppearance.MaterialComponents.Body2" />
++
++      <TextView
++          android:id="@+id/moto_connection_warning"
++          android:layout_width="wrap_content"
++          android:layout_height="wrap_content"
++          android:layout_marginTop="8dp"
++          android:text="@string/moto_connection_lost"
++          android:textAlignment="center"
++          android:textColor="#FFC107"
++          android:textAppearance="@style/TextAppearance.MaterialComponents.Body1"
++          android:visibility="gone"
++          tools:visibility="visible" />
++
++      <Button
++          android:id="@+id/btn_continue"
++          style="@style/MwmWidget.Button.Accent"
++          android:layout_width="match_parent"
++          android:layout_height="wrap_content"
++          android:layout_marginTop="12dp"
++          android:text="@string/car_continue_on_the_phone" />
++
++      <!-- In landscape the disconnect button lives here (full width) instead of the
++           zoom row - there it was squeezed and its label wrapped. -->
++      <!-- wrap_content + centered: with match_parent the drawableStart icon is pinned to
++           the far left edge, away from the centered label (bike test 2026-12-01). -->
++      <Button
++          android:id="@+id/btn_moto_disconnect"
++          style="@style/MwmWidget.Button"
++          android:layout_width="wrap_content"
++          android:layout_height="wrap_content"
++          android:layout_gravity="center_horizontal"
++          android:layout_marginTop="8dp"
++          android:paddingStart="32dp"
++          android:paddingEnd="32dp"
++          android:gravity="center"
++          android:drawablePadding="8dp"
++          android:background="?redButtonBackground"
++          android:textColor="#FFFFFF"
++          android:drawableStart="@drawable/ic_link_off" />
++    </LinearLayout>
++
++    <!-- Right column: map controls for the (non-touch) motorcycle display -->
++    <LinearLayout
++        android:layout_width="0dp"
+         android:layout_height="wrap_content"
+-        android:text="@string/car_used_on_the_car_screen"
+-        android:textAlignment="center"
+-        android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
+-  </LinearLayout>
++        android:layout_weight="3"
++        android:orientation="vertical">
+ 
+-  <Button
+-      android:id="@+id/btn_continue"
+-      style="@style/MwmWidget.Button.Accent"
+-      android:layout_width="match_parent"
+-      android:layout_height="wrap_content"
+-      android:layout_marginEnd="32dp"
+-      android:layout_marginStart="32dp"
 -      android:layout_marginTop="24dp"
-+      android:layout_marginTop="12dp"
-       android:text="@string/car_continue_on_the_phone" />
- </LinearLayout>
+-      android:text="@string/car_continue_on_the_phone" />
+-</LinearLayout>
++      <!-- zoom -/+ , follow mode, disconnect (field test 2026-07-17) -->
++      <LinearLayout
++          android:layout_width="match_parent"
++          android:layout_height="wrap_content"
++          android:orientation="horizontal">
++
++        <Button
++            android:id="@+id/btn_moto_zoom_out"
++            style="@style/MwmWidget.Button.Accent"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:layout_marginEnd="4dp"
++            android:textSize="20sp"
++            android:text="—" />
++
++        <Button
++            android:id="@+id/btn_moto_zoom_in"
++            style="@style/MwmWidget.Button.Accent"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:layout_marginStart="4dp"
++            android:layout_marginEnd="4dp"
++            android:textSize="20sp"
++            android:text="+" />
++
++        <Button
++            android:id="@+id/btn_moto_follow"
++            style="@style/MwmWidget.Button.Accent"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="2"
++            android:layout_marginStart="4dp"
++            android:text="@string/car_moto_follow_mode" />
++      </LinearLayout>
++
++      <!-- zoom presets (MotoDisplaySettings) -->
++      <LinearLayout
++          android:layout_width="match_parent"
++          android:layout_height="wrap_content"
++          android:layout_marginTop="6dp"
++          android:orientation="horizontal">
++
++        <Button
++            android:id="@+id/btn_moto_zoom_overview"
++            style="@style/MwmWidget.Button"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:layout_marginEnd="4dp"
++            android:text="@string/car_moto_zoom_overview" />
++
++        <Button
++            android:id="@+id/btn_moto_zoom_navigation"
++            style="@style/MwmWidget.Button"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:layout_marginStart="4dp"
++            android:text="@string/car_moto_zoom_navigation" />
++      </LinearLayout>
++
++      <!-- live text size (A-/A+) and 2D/3D toggle share one row in landscape -->
++      <LinearLayout
++          android:layout_width="match_parent"
++          android:layout_height="wrap_content"
++          android:layout_marginTop="6dp"
++          android:gravity="center_vertical"
++          android:orientation="horizontal">
++
++        <Button
++            android:id="@+id/btn_moto_text_smaller"
++            style="@style/MwmWidget.Button"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:layout_marginEnd="4dp"
++            android:textSize="18sp"
++            android:text="A−" />
++
++        <TextView
++            android:id="@+id/moto_text_size_label"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:gravity="center"
++            android:textAppearance="@style/TextAppearance.MaterialComponents.Body1" />
++
++        <Button
++            android:id="@+id/btn_moto_text_bigger"
++            style="@style/MwmWidget.Button"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="1"
++            android:layout_marginStart="4dp"
++            android:layout_marginEnd="4dp"
++            android:textSize="22sp"
++            android:text="A+" />
++
++        <Button
++            android:id="@+id/btn_moto_view_3d"
++            style="@style/MwmWidget.Button"
++            android:layout_width="0dp"
++            android:layout_height="wrap_content"
++            android:layout_weight="2"
++            android:layout_marginStart="4dp"
++            android:text="@string/car_moto_view_3d" />
++      </LinearLayout>
++    </LinearLayout>
++  </LinearLayout>
++</ScrollView>
 diff --git a/android/app/src/main/res/layout/activity_splash.xml b/android/app/src/main/res/layout/activity_splash.xml
 index 4ee07e47..23c95401 100644
 --- a/android/app/src/main/res/layout/activity_splash.xml
