@@ -26,7 +26,7 @@ download and install the `arm64-v8a` APK (the right one for almost every
 modern Android phone):
 
 - **GitHub:** [github.com/HyGy/arvair/releases](https://github.com/HyGy/arvair/releases)
-  (latest: [`v2026.12.01`](https://github.com/HyGy/arvair/releases/latest))
+  (latest: [`v2026.12.06`](https://github.com/HyGy/arvair/releases/latest))
 - **Codeberg (main repository):**
   [codeberg.org/hygy/arvair/releases](https://codeberg.org/hygy/arvair/releases)
 

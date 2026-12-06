@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "packageName": "app.arvair",
-  "versionCode": 26120101,
-  "versionName": "2026.12.01-1-FDroid",
+  "versionCode": 26120601,
+  "versionName": "2026.12.06-1-FDroid",
   "abi": "arm64-v8a",
-  "sizeBytes": 45923983,
-  "sha256": "08e892086bf8b113d4eef5e5144cd9e7b97add1fc28380d10a231cbc2da4e379",
+  "sizeBytes": 45942781,
+  "sha256": "41adf0a39a3ad46e975d764f7e4bcd58c0b036befd687ff14de97a7176fc8527",
   "apk": [
-    "https://codeberg.org/hygy/arvair/releases/download/v2026.12.01/arvair-RELEASE-2026.12.01-1-om2026.11.11-994b0ec0-arm64.apk",
-    "https://github.com/HyGy/arvair/releases/download/v2026.12.01/arvair-RELEASE-2026.12.01-1-om2026.11.11-994b0ec0-arm64.apk"
+    "https://codeberg.org/hygy/arvair/releases/download/v2026.12.06/arvair-RELEASE-2026.12.06-1-om2026.11.11-b86056a9-arm64.apk",
+    "https://github.com/HyGy/arvair/releases/download/v2026.12.06/arvair-RELEASE-2026.12.06-1-om2026.11.11-b86056a9-arm64.apk"
   ],
   "changelog": {
-    "en": "Rebased on Organic Maps 2026.11.11; Overview/Navigation zoom presets; live dashboard text size (A-/A+); Back returns the map to the phone; two-column landscape connected screen; fixes.",
-    "hu": "Organic Maps 2026.11.11 alap; Áttekintő/Navigációs zoom-gombok; élő betűméret (A-/A+); Vissza = térkép a telefonra; fekvő 'Csatlakozva' képernyő két oszlopban; hibajavítások."
+    "en": "Built-in update check (daily, off switch, SHA-256 + signature verified); rebased on Organic Maps 2026.11.11; Overview/Navigation zoom presets; live dashboard text size (A-/A+); Back returns the map to the phone; two-column landscape connected screen; fixes.",
+    "hu": "Beépített frissítés-ellenőrzés (naponta, kikapcsolható, SHA-256 + aláírás ellenőrzéssel); Organic Maps 2026.11.11 alap; Áttekintő/Navigációs zoom-gombok; élő betűméret (A-/A+); Vissza = térkép a telefonra; fekvő 'Csatlakozva' képernyő két oszlopban; hibajavítások."
   }
 }
