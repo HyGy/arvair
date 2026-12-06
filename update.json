@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "packageName": "app.arvair",
+  "versionCode": 26120101,
+  "versionName": "2026.12.01-1-FDroid",
+  "abi": "arm64-v8a",
+  "sizeBytes": 45923983,
+  "sha256": "08e892086bf8b113d4eef5e5144cd9e7b97add1fc28380d10a231cbc2da4e379",
+  "apk": [
+    "https://codeberg.org/hygy/arvair/releases/download/v2026.12.01/arvair-RELEASE-2026.12.01-1-om2026.11.11-994b0ec0-arm64.apk",
+    "https://github.com/HyGy/arvair/releases/download/v2026.12.01/arvair-RELEASE-2026.12.01-1-om2026.11.11-994b0ec0-arm64.apk"
+  ],
+  "changelog": {
+    "en": "Rebased on Organic Maps 2026.11.11; Overview/Navigation zoom presets; live dashboard text size (A-/A+); Back returns the map to the phone; two-column landscape connected screen; fixes.",
+    "hu": "Organic Maps 2026.11.11 alap; Áttekintő/Navigációs zoom-gombok; élő betűméret (A-/A+); Vissza = térkép a telefonra; fekvő 'Csatlakozva' képernyő két oszlopban; hibajavítások."
+  }
+}
