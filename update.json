@@ -7,8 +7,8 @@
   "sizeBytes": 45942781,
   "sha256": "41adf0a39a3ad46e975d764f7e4bcd58c0b036befd687ff14de97a7176fc8527",
   "apk": [
-    "https://codeberg.org/hygy/arvair/releases/download/v2026.12.06/arvair-RELEASE-2026.12.06-1-om2026.11.11-b86056a9-arm64.apk",
-    "https://github.com/HyGy/arvair/releases/download/v2026.12.06/arvair-RELEASE-2026.12.06-1-om2026.11.11-b86056a9-arm64.apk"
+    "https://codeberg.org/hygy/arvair/releases/download/v2026.12.06/OrganicMaps-26120601-fdroid-arm64-v8a-release.apk",
+    "https://github.com/HyGy/arvair/releases/download/v2026.12.06/OrganicMaps-26120601-fdroid-arm64-v8a-release.apk"
   ],
   "changelog": {
     "en": "Built-in update check (daily, off switch, SHA-256 + signature verified); rebased on Organic Maps 2026.11.11; Overview/Navigation zoom presets; live dashboard text size (A-/A+); Back returns the map to the phone; two-column landscape connected screen; fixes.",
