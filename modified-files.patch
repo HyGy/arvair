@@ -1,11 +1,12 @@
 diff --git a/android/app/build.gradle b/android/app/build.gradle
-index 2e483229..3e96c3c1 100644
+index 2e483229..87aba290 100644
 --- a/android/app/build.gradle
 +++ b/android/app/build.gradle
-@@ -72,6 +72,21 @@ android {
+@@ -72,7 +72,22 @@ android {
      buildConfigField 'String', 'REVIEW_URL', '""'
      resourceConfigurations += [project.ext.supportedLocalizations]
  
+-    base.archivesName = rootProject.name.replaceAll('\\s', '') + '-' + defaultConfig.versionCode
 +    // ARVAIR: a splash screenen kiírt build-időbélyeg (lásd activity_splash.xml) -
 +    // NEM ugyanaz, mint a rendes versionCode/versionName (ami a version.sh-ból, git
 +    // állapotból jön, csak napi felbontású) - ez a TÉNYLEGES build pillanata, perc
@@ -21,9 +22,10 @@ index 2e483229..3e96c3c1 100644
 +    def upstreamBase = upstreamBaseFile.exists() ? upstreamBaseFile.text.trim() : 'unknown'
 +    buildConfigField 'String', 'ORGANIC_MAPS_BASE', '"' + upstreamBase.replace('"', '') + '"'
 +
-     base.archivesName = rootProject.name.replaceAll('\\s', '') + '-' + defaultConfig.versionCode
++    base.archivesName = 'ARVAIR-' + defaultConfig.versionCode
  
      ndk.debugSymbolLevel = 'full'
+   }
 @@ -267,6 +282,9 @@ dependencies {
    implementation libs.google.material
    implementation libs.devnullorthrow.mpandroidchart
