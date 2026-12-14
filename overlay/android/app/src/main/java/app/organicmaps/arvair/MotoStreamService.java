@@ -1806,6 +1806,10 @@ public class MotoStreamService extends Service implements DisplayChangedListener
 
             String speedText = "--";
             String altText = null;
+            // User bug report (2026-12-14): with miles selected in the settings the HUD still
+            // showed km/h - follow Organic Maps' own unit setting (metric / imperial).
+            final boolean imperial =
+                app.organicmaps.sdk.settings.UnitLocale.getUnits() == app.organicmaps.sdk.settings.UnitLocale.UNITS_FOOT;
             try {
                 android.location.Location loc = MwmApplication.from(MotoStreamService.this)
                     .getLocationHelper().getSavedLocation();
@@ -1814,9 +1818,12 @@ public class MotoStreamService extends Service implements DisplayChangedListener
                     : Long.MAX_VALUE;
                 if (loc != null && ageMs < HUD_LOCATION_MAX_AGE_MS) {
                     if (loc.hasSpeed())
-                        speedText = String.format(java.util.Locale.getDefault(), "%.0f", loc.getSpeed() * 3.6);
+                        speedText = String.format(java.util.Locale.getDefault(), "%.0f",
+                            loc.getSpeed() * (imperial ? 2.2369363 : 3.6)); // m/s -> mph / km/h
                     if (loc.hasAltitude())
-                        altText = String.format(java.util.Locale.getDefault(), "%.0f m", loc.getAltitude());
+                        altText = imperial
+                            ? String.format(java.util.Locale.getDefault(), "%.0f ft", loc.getAltitude() / 0.3048)
+                            : String.format(java.util.Locale.getDefault(), "%.0f m", loc.getAltitude());
                 }
             } catch (Exception ignored) { }
 
@@ -1831,7 +1838,7 @@ public class MotoStreamService extends Service implements DisplayChangedListener
                     }
                 }
             } catch (Exception ignored) { }
-            mapPresentation.updateHud(speedText, altText, navArrow, navDistance);
+            mapPresentation.updateHud(speedText, imperial, altText, navArrow, navDistance);
 
             mainHandler.postDelayed(this, 1000);
         }

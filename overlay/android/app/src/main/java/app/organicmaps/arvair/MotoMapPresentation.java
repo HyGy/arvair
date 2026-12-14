@@ -355,7 +355,7 @@ final class MotoMapPresentation implements MapRenderingListener {
         mapOverlaySpeedView.setTypeface(Typeface.DEFAULT_BOLD);
         mapOverlaySpeedView.setShadowLayer(4f, 0f, 0f, 0xFF000000);
         mapOverlaySpeedView.setIncludeFontPadding(false);
-        mapOverlaySpeedView.setText("-- km/h");
+        mapOverlaySpeedView.setText("--");
         speedAltStack.addView(mapOverlaySpeedView);
 
         mapOverlayAltView = new TextView(ctx);
@@ -420,9 +420,11 @@ final class MotoMapPresentation implements MapRenderingListener {
     // needed. Updates both the full-screen HUD AND the small readout over the live map at
     // once - only one of them is visible at any given time anyway (see showMap()/
     // showHud()).
-    void updateHud(String speedText, @Nullable String altText, @Nullable String navArrow, @Nullable String navDistance) {
+    void updateHud(String speedText, boolean imperial, @Nullable String altText, @Nullable String navArrow, @Nullable String navDistance) {
         if (hudSpeedView == null) return;
         hudSpeedView.setText(speedText);
+        hudUnitView.setText(appContext.getString(imperial
+            ? app.organicmaps.R.string.moto_hud_unit_mph : app.organicmaps.R.string.moto_hud_unit_kmh));
         if (altText != null) {
             hudAltView.setText(altText);
             hudAltView.setVisibility(View.VISIBLE);
@@ -449,7 +451,9 @@ final class MotoMapPresentation implements MapRenderingListener {
             // display (looked like "0k") - the unit is now about half the number's size,
             // but stays in the SAME TextView (SpannableString + RelativeSizeSpan), so
             // their baselines line up naturally, no need to position two Views separately.
-            String speedFull = appContext.getString(app.organicmaps.R.string.moto_map_overlay_speed, speedText);
+            String speedFull = appContext.getString(imperial
+                ? app.organicmaps.R.string.moto_map_overlay_speed_mph
+                : app.organicmaps.R.string.moto_map_overlay_speed, speedText);
             android.text.SpannableString speedSpan = new android.text.SpannableString(speedFull);
             int unitStart = speedFull.indexOf(' ');
             if (unitStart >= 0) {

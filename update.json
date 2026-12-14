@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "packageName": "app.arvair",
-  "versionCode": 26120601,
-  "versionName": "2026.12.06-1-FDroid",
+  "versionCode": 26121401,
+  "versionName": "2026.12.14-1-FDroid",
   "abi": "arm64-v8a",
-  "sizeBytes": 45942781,
-  "sha256": "41adf0a39a3ad46e975d764f7e4bcd58c0b036befd687ff14de97a7176fc8527",
+  "sizeBytes": 45943447,
+  "sha256": "e72234f5b8c55f72ac9686df19eedd516a336b375a11b8e149637cb1dda45d18",
   "apk": [
-    "https://codeberg.org/hygy/arvair/releases/download/v2026.12.06/ARVAIR-26120601-fdroid-arm64-v8a-release.apk",
-    "https://github.com/HyGy/arvair/releases/download/v2026.12.06/ARVAIR-26120601-fdroid-arm64-v8a-release.apk"
+    "https://codeberg.org/hygy/arvair/releases/download/v2026.12.14/ARVAIR-26121401-fdroid-arm64-v8a-release.apk",
+    "https://github.com/HyGy/arvair/releases/download/v2026.12.14/ARVAIR-26121401-fdroid-arm64-v8a-release.apk"
   ],
   "changelog": {
-    "en": "Built-in update check (daily, off switch, SHA-256 + signature verified); rebased on Organic Maps 2026.11.11; Overview/Navigation zoom presets; live dashboard text size (A-/A+); Back returns the map to the phone; two-column landscape connected screen; fixes.",
-    "hu": "Beépített frissítés-ellenőrzés (naponta, kikapcsolható, SHA-256 + aláírás ellenőrzéssel); Organic Maps 2026.11.11 alap; Áttekintő/Navigációs zoom-gombok; élő betűméret (A-/A+); Vissza = térkép a telefonra; fekvő 'Csatlakozva' képernyő két oszlopban; hibajavítások."
+    "en": "Dashboard speed and altitude now follow the unit setting: mph and feet when imperial units are selected (thanks for the report!).",
+    "hu": "A motoros kijelzőn a sebesség és a magasság a mértékegység-beállítást követi: angolszász beállításnál mph és láb."
   }
 }
